@@ -73,6 +73,27 @@ main{max-width:1040px;margin:0 auto;padding:6px 16px 0;display:grid;gap:14px;gri
 .dayrow .dn{width:52px;flex:none;text-align:center;line-height:1.1;font-weight:900}
 .dayrow .dn small{display:block;color:var(--muted);font-size:.7rem;font-weight:800;text-transform:uppercase}
 .dayrow .ch{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;min-width:0}
+.stcs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 6px}
+.stc{border:2px solid var(--line);background:transparent;color:var(--muted);border-radius:99px;padding:6px 11px;font-weight:800;font-size:.82rem;cursor:pointer}
+.stc.on{background:var(--grad);border-color:transparent;color:var(--on-grad)}
+.shint{font-size:.8rem;color:var(--muted);margin:6px 0 2px;display:grid;gap:2px}
+.sprog{display:flex;align-items:center;gap:10px}.sprog .bar{flex:1;height:10px;border-radius:99px;background:var(--card2);overflow:hidden}
+.sprog .bar>i{display:block;height:100%;background:var(--grad);border-radius:99px}
+.sgrp{font-size:.72rem;font-weight:900;letter-spacing:.06em;text-transform:uppercase;margin:14px 0 2px;color:var(--muted)}
+.si{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}
+.sgrp+.si{border-top:0}
+.si .ck{margin-top:1px}.si .tx{flex:1;min-width:0}
+.si .sn{font-weight:800;overflow-wrap:anywhere}.si .sd{font-size:.8rem;color:var(--muted);font-weight:600}
+.si.done .sn{color:var(--muted);text-decoration:line-through}
+.si.off{opacity:.65}.si .sx{width:26px;text-align:center;flex:none}
+.bdg{display:inline-block;margin-left:6px;border-radius:7px;padding:1px 6px;font-size:.68rem;font-weight:800;vertical-align:2px;text-decoration:none}
+.bdg.med{background:rgba(154,134,255,.22);color:#cfc5ff}.bdg.opt{border:1px solid var(--line);color:var(--muted)}
+.wk{color:var(--g1)}
+.snote{font-size:.82rem;color:var(--ink);opacity:.85;margin-top:5px}
+.swarn{font-size:.82rem;margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(255,143,143,.1);color:var(--danger);font-weight:700}
+.swarn.med{background:rgba(255,92,92,.18);border:1px solid rgba(255,120,120,.55)}
+.sinfo.w{color:var(--danger)}
+.tses{display:flex;gap:12px;align-items:center;padding:6px 0}.tses .em{font-size:1.6rem;flex:none}.tses .t1{font-weight:900;font-size:1.05rem}
 .chip{border-radius:10px;padding:4px 9px;background:var(--card2);font-size:.82rem;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip b{color:var(--g1);margin-right:4px}
 /* Todos */
@@ -206,7 +227,7 @@ const dayDiff=(a,b)=>Math.round((fromKey(a)-fromKey(b))/864e5);
 /* ---------- Zustand ---------- */
 const DEFAULT_HABITS=[{id:'h1',n:'Mobility',e:'🧘'},{id:'h2',n:'2 l Wasser',e:'💧'},{id:'h3',n:'Spaziergang',e:'🚶'},{id:'h4',n:'Lesen',e:'📖'}];
 let S=jget(LS,null)||{fj:{},todos:[],habits:DEFAULT_HABITS.map(h=>({...h,u:1})),hlog:{},set:{name:'Robert',city:'Düsseldorf',lat:51.2277,lon:6.7735,u:0}};
-S.fj=S.fj||{};S.cd=S.cd||[];if(S.focus&&S.focus.text&&S.focus.date&&!S.fj[S.focus.date])S.fj[S.focus.date]={t:S.focus.text,n:'',u:S.focus.u||1};delete S.focus;
+S.fj=S.fj||{};S.cd=S.cd||[];S.supp=(S.supp&&typeof S.supp==='object'&&!Array.isArray(S.supp))?S.supp:{};if(S.focus&&S.focus.text&&S.focus.date&&!S.fj[S.focus.date])S.fj[S.focus.date]={t:S.focus.text,n:'',u:S.focus.u||1};delete S.focus;
 S.habits=S.habits||[];S.hlog=S.hlog||{};S.todos=S.todos||[];S.set=S.set||{name:'Robert',city:'Düsseldorf',lat:51.2277,lon:6.7735,u:0};
 let CFG=jget(LSCFG,{url:DEF.url,key:DEF.key,code:'',g:''});
 let CAL=jget(LSCAL,{events:[],fetched_at:null});
@@ -231,6 +252,7 @@ function mergeState(L,R){
   o.todos=mergeById(arr(L.todos),arr(R.todos));
   o.habits=mergeById(arr(L.habits),arr(R.habits));
   o.cd=mergeById(arr(L.cd),arr(R.cd));
+  o.supp=mergeSupp(L.supp,R.supp);
   o.hlog={...obj(R.hlog)};
   for(const[k,v]of Object.entries(obj(L.hlog))){const r=o.hlog[k];if(!r||(v.u||0)>(r.u||0))o.hlog[k]=v}
   o.fj={...obj(R.fj)};
@@ -245,7 +267,7 @@ function mergeState(L,R){
   for(const k of Object.keys(o.hlog))if(k<hold)delete o.hlog[k];
   return o;
 }
-const canon=o=>JSON.stringify([o.todos,o.habits,o.hlog,o.fj,o.cd,o.set]);
+const canon=o=>JSON.stringify([o.todos,o.habits,o.hlog,o.fj,o.cd,o.supp,o.set]);
 let pending=false;
 function rerender(){if(document.activeElement?.matches?.('input,textarea,select')){pending=true;return}render()}
 let pushT=null,syncing=false;
@@ -441,6 +463,141 @@ function addCd(){
   save();cdSheet();render();
 }
 
+/* ---------- Training aus trainingsplan-2027 (privat aus Supabase) ---------- */
+const CAT_EM={strength:'🏋️',run:'🏃',recovery:'🧘',neuro:'🧠',daily:'🔁'};
+const tType=id=>TRS?.types?.[id]||{n:id,c:''};
+const tMain=k=>arrOf(TRS?.days?.[k]?.s).filter(id=>tType(id).c!=='daily');
+function tWeek(k){return arrOf(TRS?.weeks).find(w=>w.start<=k&&k<=w.end)}
+function trainPlanHTML(now){
+  const k=key(now),km=key(addDays(now,1)),main=tMain(k),tom=tMain(km),w=tWeek(k);
+  const inPlan=!!TRS?.days?.[k];
+  const rows=main.length?main.map(id=>{const t=tType(id);return`<div class="tses"><span class="em">${CAT_EM[t.c]||'•'}</span><div style="flex:1;min-width:0"><div class="t1">${esc(t.n||id)}${t.m?'<span class="bdg opt">Pflicht</span>':''}</div>${t.c==='run'&&id==='Q'&&w?.q?`<div class="muted small">Hauptteil: ${esc(w.q)}</div>`:''}${t.min?`<div class="muted small">ca. ${esc(t.min)} min</div>`:''}</div></div>`}).join('')
+    :`<div class="tses"><span class="em">🚶</span><div><div class="t1">${inPlan?'Frei – Erholung':'Nicht im Planzeitraum'}</div><div class="muted small">optional Spaziergang / Mobility</div></div></div>`;
+  const daily=arrOf(TRS?.daily).map(id=>esc(tType(id).n||id)).join(' · ');
+  return`${w?`<div class="tiny muted" style="margin-bottom:6px">Woche ${esc(w.w)}${w.phase?' · '+esc(TRS.phases?.[w.phase]||w.phase):''}${w.deload?' · Entlastungswoche':''}${w.km?' · '+esc(w.km)+' km':''}</div>`:''}
+  ${rows}${w?.note?`<div class="tiny muted" style="margin-top:6px">${esc(w.note)}</div>`:''}
+  ${daily?`<div class="tiny muted" style="margin-top:8px">Täglich: ${daily}</div>`:''}
+  <div class="row" style="justify-content:space-between;gap:10px;margin-top:10px"><div class="muted small">Morgen: ${tom.length?tom.map(id=>esc(tType(id).n||id)).join(' + '):'frei'}</div><a class="btn primary" href="../fit-lab/">Fit Lab</a></div>`;
+}
+function trainWeekHTML(now){
+  const mon=addDays(now,-((now.getDay()+6)%7)),tk=key(now);
+  return`<div class="week">${[0,1,2,3,4,5,6].map(i=>{const d=addDays(mon,i),k=key(d),m=tMain(k);return`<div class="wd ${k===tk?'today':''}" title="${esc(m.map(id=>tType(id).n).join(' + '))}"><small>${WDS[d.getDay()]}</small><span>${m.length?m.map(id=>CAT_EM[tType(id).c]||'•').join(''):'·'}</span></div>`}).join('')}</div>`;
+}
+
+/* ---------- Supplement-/Medikamenten-Stack (Daten privat aus Supabase, nicht im Code) ----------
+   Speicherung pro Datum in S.supp[YYYY-MM-DD]:
+     st  {v:[Status-IDs], t, a?}   aktive Status (a=1: automatische Vorauswahl aus dem Trainingsplan)
+     ck  {itemId|r:status:n: {v:0|1, t}}  Häkchen mit Zeitstempel (v=0 = wieder abgehakt entfernt)
+     due {v:[Item-IDs], o:[optionale + wöchentliche IDs, nicht im Tages-Nenner], t}  an diesem Tag fällige Items (für spätere Einnahmetreue)
+     sv  Stand des Stacks (updated)
+   Stack + Trainingsplan liegen privat in public.daylab_ext (RPC daylab_ext_get), hochgeladen von tools/sync_happy100.py */
+let STACK=null,TRS=null,stackErr='',suppInfo=new Set(),pausedOpen=false;
+function validStack(j){
+  if(!j||typeof j!=='object')return false;
+  for(const k of['status_modes','slots','items'])if(!Array.isArray(j[k])||!j[k].length)return false;
+  return j.items.every(i=>i&&typeof i.id==='string'&&typeof i.name==='string'&&typeof i.slot==='string');
+}
+let extAt=0;
+async function loadStack(force){
+  // Privat: Stack und Trainingsplan kommen nur mit Sync-Code aus Supabase (nicht aus dem öffentlichen Repo)
+  if(!STACK){const c=jget('daylab.stack',null);if(validStack(c))STACK=c}
+  if(!TRS){const c=jget('daylab.trs',null);if(c&&typeof c.days==='object')TRS=c}
+  if(!CFG.code){stackErr='nocode';rerender();return}
+  if(!force&&Date.now()-extAt<5*60e3)return;
+  try{
+    const r=await rpc('daylab_ext_get',{p_code:CFG.code});extAt=Date.now();
+    const st=r?.supplement_stack?.data,tr=r?.training?.data;
+    if(validStack(st)){STACK=st;jset('daylab.stack',st);stackErr=''}else stackErr=STACK?'':'keine Daten – Sync-Skript ausführen';
+    if(tr&&typeof tr.days==='object'){TRS=tr;jset('daylab.trs',tr)}
+  }catch(e){stackErr=e.message}
+  rerender();
+}
+const stIds=()=>new Set((STACK?.status_modes||[]).map(s=>s.id));
+function activeStatus(k){
+  const d=S.supp[k],ok=stIds();
+  if(d?.st&&Array.isArray(d.st.v)&&!d.st.a)return{ids:d.st.v.filter(x=>ok.has(x)),auto:false};
+  const t=TRS?.days?.[k],a=Array.isArray(t?.st)?t.st.filter(x=>ok.has(x)):[];
+  return{ids:a,auto:true};
+}
+const arrOf=x=>Array.isArray(x)?x:[];
+function stackView(k){
+  const A=new Set(activeStatus(k).ids),vis=[],hid=[];
+  for(const it of STACK.items){
+    const sw=arrOf(it.show_when),hw=arrOf(it.hide_when);
+    const shown=!sw.length||sw.some(s=>A.has(s));
+    if(!shown)continue;
+    const block=hw.filter(s=>A.has(s));
+    if(block.length)hid.push({it,why:block});else vis.push(it);
+  }
+  return{A,vis,hid};
+}
+const isOn=(d,id)=>d?.ck?.[id]?.v===1;
+function weekCount(id,k){
+  const d=fromKey(k),mon=addDays(d,-((d.getDay()+6)%7));let n=0;
+  for(let i=0;i<7;i++)if(isOn(S.supp[key(addDays(mon,i))],id))n++;
+  return n;
+}
+function suppTouch(k){
+  const d=S.supp[k]=S.supp[k]||{};
+  if(!d.st){const a=activeStatus(k);d.st={v:a.ids,t:1,a:1}}
+  const{vis}=stackView(k);
+  d.due={v:vis.map(i=>i.id),o:vis.filter(i=>i.optional||i.frequency?.type==='weekly').map(i=>i.id),t:Date.now()};
+  d.sv=STACK.updated||'';
+  return d;
+}
+function suppToggleStatus(id){
+  const k=key(new Date()),cur=new Set(activeStatus(k).ids);
+  cur.has(id)?cur.delete(id):cur.add(id);
+  const d=S.supp[k]=S.supp[k]||{};d.st={v:[...cur],t:Date.now()};
+  suppTouch(k);save();render();
+}
+function suppToggle(id){
+  const k=key(new Date()),d=suppTouch(k);d.ck=d.ck||{};
+  d.ck[id]={v:isOn(d,id)?0:1,t:Date.now()};save();render();
+}
+function mergeSupp(L,R){
+  const o={};L=obj(L);R=obj(R);
+  const newer=(a,b)=>((obj(b).t||0)>(obj(a).t||0)?b:a);
+  for(const k of new Set([...Object.keys(L),...Object.keys(R)])){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(k))continue;
+    const l=obj(L[k]),r=obj(R[k]),d={};
+    const st=newer(l.st,r.st);if(st&&Array.isArray(st.v))d.st=st;
+    const du=newer(l.due,r.due);if(du&&Array.isArray(du.v)){d.due=du;d.sv=du===r.due?r.sv:l.sv}
+    const ck={},lc=obj(l.ck),rc=obj(r.ck);
+    for(const id of new Set([...Object.keys(lc),...Object.keys(rc)])){const x=newer(lc[id],rc[id]);if(x&&(x.v===0||x.v===1))ck[id]={v:x.v,t:x.t||0}}
+    if(Object.keys(ck).length)d.ck=ck;
+    o[k]=d;
+  }
+  return o;
+}
+function suppHTML(now){
+  if(stackErr==='nocode'&&!STACK)return`<div class="empty">Der Stack liegt privat in der Datenbank. <a href="#" data-a="settings" style="color:var(--g1)">Gerät verbinden</a></div>`;
+  if(stackErr&&!STACK)return`<div class="empty">Supplement-Stack nicht ladbar (${esc(stackErr)}).</div>`;
+  if(!STACK)return'<div class="empty">Lade Supplement-Stack …</div>';
+  const k=key(now),d=S.supp[k],{ids,auto}=activeStatus(k),{A,vis,hid}=stackView(k);
+  const smap=Object.fromEntries(STACK.status_modes.map(s=>[s.id,s]));
+  const chips=STACK.status_modes.map(s=>`<button class="stc ${A.has(s.id)?'on':''}" data-a="sst" data-id="${esc(s.id)}" aria-pressed="${A.has(s.id)}">${esc(s.icon||'')} ${esc(s.label)}</button>`).join('');
+  const hints=ids.map(s=>smap[s]?.hint?`<div>${esc(smap[s].icon||'')} ${esc(smap[s].hint)}</div>`:'').join('');
+  const autoNote=auto?`<div class="tiny muted">${ids.length?'Vorauswahl aus dem Trainingsplan – antippen zum Ändern':'Kein Status für heute – bei Bedarf antippen'}</div>`:'';
+  const rem=ids.flatMap(s=>arrOf(STACK.reminders?.[s]).map((t,i)=>({id:`r:${s}:${i}`,t,s})));
+  const remHTML=rem.length?`<div class="sgrp">🔔 Hinweise</div>`+rem.map(r=>`<div class="si ${isOn(d,r.id)?'done':''}"><button class="ck ${isOn(d,r.id)?'on':''}" data-a="sck" data-id="${esc(r.id)}" aria-label="Erledigt">${ic('check',16,3.2)}</button><div class="tx"><div class="sn">${esc(r.t)}</div><div class="sd">${esc(smap[r.s]?.icon||'')} ${esc(smap[r.s]?.label||r.s)}</div></div></div>`).join(''):'';
+  const slots=[...STACK.slots].sort((a,b)=>(a.order||0)-(b.order||0));
+  const den=vis.filter(i=>!i.optional&&i.frequency?.type!=='weekly'),num=den.filter(i=>isOn(d,i.id)).length;
+  const row=it=>{
+    const on=isOn(d,it.id),f=it.frequency||{},open=suppInfo.has(it.id),med=it.kind==='medication';
+    const extra=[];
+    if(f.type==='weekly'&&f.target)extra.push(`<b class="wk">${weekCount(it.id,k)}/${esc(f.target)} diese Woche</b>`);
+    if(f.type==='situational'&&f.max_days)extra.push(`max. ${esc(f.max_days)} Tage`);
+    return`<div class="si ${on?'done':''}"><button class="ck ${on?'on':''}" data-a="sck" data-id="${esc(it.id)}" aria-label="${esc(it.name)} erledigt">${ic('check',16,3.2)}</button><div class="tx"><div class="sn">${esc(it.name)}${med?'<span class="bdg med">💊 Medikament</span>':''}${it.optional?'<span class="bdg opt">optional</span>':''}</div><div class="sd">${esc(it.dose||'')}${extra.length?' · '+extra.join(' · '):''}</div>${open?`${it.note?`<div class="snote">${esc(it.note)}</div>`:''}${it.warning?`<div class="swarn ${med?'med':''}">⚠️ ${esc(it.warning)}</div>`:''}`:''}</div>${it.note||it.warning?`<button class="mini sinfo ${it.warning?'w':''}" data-a="sinfo" data-id="${esc(it.id)}" aria-expanded="${open}" aria-label="Hinweis">${it.warning?'⚠️':'ⓘ'}</button>`:''}</div>`;
+  };
+  const list=slots.map(s=>{const its=vis.filter(i=>i.slot===s.id);return its.length?`<div class="sgrp">${esc(s.icon||'')} ${esc(s.label)}</div>${its.map(row).join('')}`:''}).join('');
+  const paused=arrOf(STACK.paused);
+  const pausedHTML=(hid.length||paused.length)?`<div class="sgrp"><a href="#" data-a="spaused" style="color:inherit;text-decoration:none">${pausedOpen?'▾':'▸'} Heute pausiert (${hid.length})${paused.length?` · dauerhaft pausiert (${paused.length})`:''}</a></div>${pausedOpen?hid.map(h=>`<div class="si off"><span class="sx">⏸</span><div class="tx"><div class="sn">${esc(h.it.name)}</div><div class="sd">pausiert wegen ${h.why.map(s=>esc((smap[s]?.icon||'')+' '+(smap[s]?.label||s))).join(', ')}</div>${h.it.note?`<div class="snote">${esc(h.it.note)}</div>`:''}</div></div>`).join('')+paused.map(p=>`<div class="si off"><span class="sx">ℹ️</span><div class="tx"><div class="sn">${esc(p.name)}</div><div class="sd">pausiert${p.since?' seit '+esc(fromKey(p.since).toLocaleDateString('de-DE')):''}${p.reason?' · '+esc(p.reason):''}</div></div></div>`).join(''):''}`:'';
+  return`<div class="sprog"><div class="bar"><i style="width:${den.length?Math.round(num/den.length*100):0}%"></i></div><b class="num">${num}/${den.length} erledigt</b></div>
+  <div class="stcs">${chips}</div>${autoNote}${hints?`<div class="shint">${hints}</div>`:''}${remHTML}${list}${pausedHTML}
+  <div class="tiny muted" style="margin-top:10px">Stand ${esc(STACK.updated||'–')} · Quelle: Supplement-Routine (Happy 100) · privat gespeichert</div>`;
+}
+
 function render(){
   const now=new Date(),tk=key(now),tm=key(addDays(now,1));
   const st=S.set,hour=now.getHours();
@@ -462,8 +619,8 @@ function render(){
     +(grp('over','Überfällig',g.over)+grp('today','Heute',g.today)+grp('','Demnächst',g.soon)+grp('','Ohne Datum',g.none)||'<div class="empty">Alles erledigt – gönn dir was Schönes. ✨</div>')
     +(g.done.length?`<div class="grp"><a href="#" data-a="toggleDone" style="color:inherit;text-decoration:none">${showDone?'▾':'▸'} Heute erledigt · ${g.done.length}</a></div>${showDone?g.done.map(t=>tdHTML(t,tk)).join(''):''}`:'');
   // Training
-  const wd=now.getDay(),pl=PLAN[wd]||PLAN_REST,plT=PLAN[(wd+1)%7]||null;
-  const trainHTML=`<div class="train"><div class="em">${pl[0]}</div><div style="flex:1"><div class="t1">${pl[1]}</div><div class="muted small">${PLAN[wd]?'Heute im Plan':'Kein Pflichttraining heute'}${plT?` · morgen ${plT[1]}`:''}</div></div><a class="btn primary" href="../fit-lab/">Fit Lab</a></div>`;
+  const wd=now.getDay();
+  const trainHTML=TRS?trainPlanHTML(now):(()=>{const pl=PLAN[wd]||PLAN_REST,plT=PLAN[(wd+1)%7]||null;return`<div class="train"><div class="em">${pl[0]}</div><div style="flex:1"><div class="t1">${pl[1]}</div><div class="muted small">${PLAN[wd]?'Heute im Plan':'Kein Pflichttraining heute'}${plT?` · morgen ${plT[1]}`:''}</div></div><a class="btn primary" href="../fit-lab/">Fit Lab</a></div><div class="tiny muted" style="margin-top:8px">Trainingsplan 2027 erscheint nach dem Verbinden.</div>`})();
   // Garmin
   let garHTML;
   if(!CFG.g)garHTML=`<div class="empty">Garmin-Lesecode fehlt. <a href="#" data-a="settings" style="color:var(--g1)">Einstellungen</a></div>`;
@@ -484,8 +641,9 @@ function render(){
   const habHTML=hab.length?`<div class="habits">${hab.map(h=>{const on=hl.includes(h.id),n=streak(h,now);return`<button class="hb ${on?'on':''}" data-a="habit" data-id="${h.id}"><span class="e">${esc(h.e||'✔️')}</span><span class="n">${esc(h.n)}</span><span class="s">${n?`🔥 ${n}`:''}</span></button>`}).join('')}</div>`:'<div class="empty">Keine Gewohnheiten. Lege welche in den Einstellungen an.</div>';
 
   const hero=`<section class="card hero"><h1 class="hello">${greet(hour)}, ${esc(st.name||'')}</h1><div class="date">${WD[now.getDay()]}, ${now.getDate()}. ${MON[now.getMonth()]} ${now.getFullYear()}</div>${wxHTML}</section>`;
-  const weekHTML=`<div class="week">${[1,2,3,4,5,6,0].map(d=>{const p=PLAN[d];return`<div class="wd ${d===wd?'today':''}"><small>${WDS[d]}</small><span>${p?p[0]:'·'}</span></div>`}).join('')}</div>`;
+  const weekHTML=TRS?trainWeekHTML(now):`<div class="week">${[1,2,3,4,5,6,0].map(d=>{const p=PLAN[d];return`<div class="wd ${d===wd?'today':''}"><small>${WDS[d]}</small><span>${p?p[0]:'·'}</span></div>`}).join('')}</div>`;
   const cards={
+   supp:`<section class="card"><h2>💊 Supplements &amp; Medikamente</h2>${suppHTML(now)}</section>`,
    hero,
    focusStart:`<section class="card focus"><h2>${ic('star',15)} Fokus des Tages</h2>${focusStart}</section>`,
    termine:`<section class="card"><h2>${ic('cal2',15)} Heute · ${now.getDate()}.${now.getMonth()+1}.${tdays.length?`<span class="sp">${tdays.filter(e=>!e.r.allDay).length||tdays.length} Termin${(tdays.filter(e=>!e.r.allDay).length||tdays.length)===1?'':'e'}${nextInfo(now)}</span>`:''}</h2>${evHTML(tdays,tk,now)}</section>
@@ -501,7 +659,7 @@ function render(){
   };
   const L={
    start:[[cards.hero,cards.focusStart,cards.termine],[cards.todos,cards.cd]],
-   body:[[cards.train],[cards.gar]],
+   body:[[cards.train,cards.gar],[cards.supp]],
    mind:[[cards.motd,cards.focusMind],[cards.hab]]
   }[tab];
   $('#view').innerHTML=L.map(c=>`<div class="col">${c.join('')}</div>`).join('');
@@ -570,7 +728,7 @@ function saveSettings(){
   old.forEach(h=>{if(!used.has(h.id)&&!lines.some(l=>parse(l).n===h.n)){h.del=true;h.u=Date.now()}});
   const l=f('#sL');
   if(l&&!applyLink(l))toast('Geräte-Link nicht lesbar');
-  jset(LSCFG,CFG);save();closeSheet();render();loadWx();loadGarmin();doSync();loadCal();
+  jset(LSCFG,CFG);save();closeSheet();render();loadWx();loadGarmin();doSync();loadCal();loadStack(true);
 }
 function applyLink(v){
   const m=String(v).match(/cfg=([^&\s]+)/);if(!m)return false;
@@ -590,7 +748,11 @@ document.addEventListener('click',e=>{
   else if(a==='toggleDone'){e.preventDefault();showDone=!showDone;render()}
   else if(a==='habit'){const k=key(new Date());const l=S.hlog[k]||{ids:[],u:0};const i=l.ids.indexOf(id);if(i>=0)l.ids.splice(i,1);else l.ids.push(id);l.u=Date.now();S.hlog[k]=l;save();render()}
   else if(a==='focus')editJ(key(new Date()));
-  else if(a==='syncnow'){toast('Aktualisiere …');GAR=null;doSync();loadCal(true);loadWx();loadGarmin()}
+  else if(a==='syncnow'){toast('Aktualisiere …');GAR=null;doSync();loadCal(true);loadWx();loadGarmin();loadStack(true)}
+  else if(a==='sst')suppToggleStatus(id);
+  else if(a==='sck')suppToggle(id);
+  else if(a==='sinfo'){suppInfo.has(id)?suppInfo.delete(id):suppInfo.add(id);render()}
+  else if(a==='spaused'){e.preventDefault();pausedOpen=!pausedOpen;render()}
   else if(a==='tab'){e.preventDefault();tab=el.dataset.t;render();window.scrollTo(0,0)}
   else if(a==='cdsheet'){e.preventDefault();cdSheet()}
   else if(a==='addCd')addCd();
@@ -619,11 +781,11 @@ document.addEventListener('focusout',e=>{if(pending)setTimeout(()=>{if(!document
 (function boot(){
   const m=location.hash.match(/cfg=([^&]+)/);
   if(m&&applyLink(location.hash)){history.replaceState(null,'',location.pathname);toast('Mit Sync verbunden ✓')}
-  render();loadWx();loadGarmin();
+  render();loadWx();loadGarmin();loadStack();
   if(CFG.code){doSync();loadCal()}
   // Minutentakt: „läuft jetzt“, Datumswechsel; Sync/Kalender alle 10 min und beim Zurückkehren in die App
   setInterval(()=>{if($('#sheet').hidden&&!document.activeElement?.matches?.('input,textarea'))render()},60e3);
-  setInterval(()=>{doSync();loadCal();loadWx();loadGarmin()},10*60e3);
+  setInterval(()=>{doSync();loadCal();loadWx();loadGarmin();loadStack()},10*60e3);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){if($('#sheet').hidden&&!document.activeElement?.matches?.('input,textarea'))render();doSync();loadCal();loadWx();loadGarmin()}});
   if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
