@@ -51,3 +51,32 @@ begin
 end $$;
 revoke all on function public.daylab_get(text), public.daylab_put(text, jsonb), public.daylab_cal_get(text) from public, authenticated;
 grant execute on function public.daylab_get(text), public.daylab_put(text, jsonb), public.daylab_cal_get(text) to anon;
+
+-- Happy-100-Daten (Supplement-Stack, Trainingsplan) PRIVAT statt im öffentlichen Repo (2026-12-01)
+create table if not exists public.daylab_ext (
+  code text not null references public.daylab_cal(code) on delete cascade,
+  kind text not null check (kind in ('supplement_stack','training')),
+  data jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (code, kind)
+);
+alter table public.daylab_ext enable row level security;
+revoke all on public.daylab_ext from anon, authenticated;
+create or replace function public.daylab_ext_get(p_code text)
+returns jsonb language sql security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(kind, jsonb_build_object('data', data, 'updated_at', updated_at)), '{}'::jsonb)
+  from public.daylab_ext where code = p_code;
+$$;
+create or replace function public.daylab_ext_put(p_code text, p_kind text, p_data jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_code is null or length(p_code) < 24 or length(p_code) > 128 then raise exception 'code invalid'; end if;
+  if not exists (select 1 from public.daylab_cal where code = p_code) then raise exception 'code unknown'; end if;
+  if p_kind not in ('supplement_stack','training') then raise exception 'kind invalid'; end if;
+  if jsonb_typeof(p_data) <> 'object' then raise exception 'data must be object'; end if;
+  if octet_length(p_data::text) > 1000000 then raise exception 'data too large'; end if;
+  insert into public.daylab_ext(code, kind, data, updated_at) values (p_code, p_kind, p_data, now())
+  on conflict (code, kind) do update set data = excluded.data, updated_at = now();
+end $$;
+revoke all on function public.daylab_ext_get(text), public.daylab_ext_put(text, text, jsonb) from public, authenticated;
+grant execute on function public.daylab_ext_get(text), public.daylab_ext_put(text, text, jsonb) to anon;
