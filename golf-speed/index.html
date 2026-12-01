@@ -132,6 +132,15 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .swcell .n{font-size:.75rem;color:var(--muted)}
 .swcell input{text-align:center;font-size:1.35rem;font-weight:800;padding:6px 2px!important;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0}
 .swcell .es{font-size:.8rem;color:var(--muted);min-height:1.1em;font-variant-numeric:tabular-nums}
+.swcell.hit{border-color:var(--ok);box-shadow:0 0 0 2px color-mix(in srgb,var(--ok) 35%,transparent)}
+.swcell.rec{border-color:#ffc400;box-shadow:0 0 0 3px rgba(255,196,0,.45);animation:pop .3s}
+.goalline{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;text-align:left;margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--card2);font-size:.9rem}
+.goalline.done{background:color-mix(in srgb,var(--ok) 18%,var(--card2))}
+.ms{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center}
+.ms .mi{font-size:1.5rem;grid-row:span 2}
+.league{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;font-weight:700}
+.league .tiny{white-space:nowrap}
+.freeze{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 9px;font-size:.78rem;font-weight:700;background:color-mix(in srgb,#7fd8e8 22%,transparent);color:var(--text)}
 .timer{font-size:5rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:var(--accent)}
 .checklist{text-align:left;display:grid;gap:8px;margin:14px 0}
 .checklist label{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:10px;background:var(--card2);cursor:pointer}
@@ -465,6 +474,8 @@ function cleanSession(x){
     pbs:(Array.isArray(x.pbs)?x.pbs:[]).filter(p=>p&&/^(E|driver|stack:\d+|pure:\d+)$/.test(p.key)).map(p=>({key:p.key,val:num(p.val,0,400,0),prev:num(p.prev,0,400,0)}))};
   if(KINDS[x.kind])o.kind=x.kind;
   if(x.dur!=null)o.dur=num(x.dur,0,86400,0);
+  if(x.target!=null&&num(x.target,0,400,0)>0)o.target=num(x.target,0,400,0);
+  if(x.targetHit)o.targetHit=true;
   return o;
 }
 function sanitizeState(o){
@@ -571,18 +582,19 @@ function eStats(){
   const drv=dailyBest('driver','raw');
   return {cur,base,pb:Math.max(...d.map(p=>p.v)),n:d.length,drvBest:drv.length?Math.max(...drv.map(p=>p.v)):0};
 }
+/* Serie mit Serien-Schutz: alle 4 erfüllten Wochen gibt es einen Schutz (max. 2),
+   der eine verpasste Woche automatisch überbrückt. Die laufende Woche bricht die Serie nie. */
 function weekStreaks(){
   const target=S.settings.weekly,counts=new Map();
   for(const s of S.sessions)counts.set(weekStart(s.date),(counts.get(weekStart(s.date))||0)+1);
-  if(!counts.size)return {cur:0,best:0};
+  if(!counts.size)return {cur:0,best:0,freezes:0,used:0};
   const first=[...counts.keys()].sort()[0],thisW=weekStart(today());
-  let best=0,run=0;
+  let best=0,run=0,freezes=0,met=0,used=0;
   for(let w=first;w<=thisW;w=addDays(w,7)){
-    if((counts.get(w)||0)>=target){run++;best=Math.max(best,run)}else if(w!==thisW)run=0;
+    if((counts.get(w)||0)>=target){run++;met++;best=Math.max(best,run);if(met%4===0)freezes=Math.min(2,freezes+1)}
+    else if(w!==thisW){if(freezes>0&&run>0){freezes--;used++}else{run=0;met=0}}
   }
-  let cur=0;
-  for(let w=thisW;w>=first;w=addDays(w,-7)){if((counts.get(w)||0)>=target)cur++;else if(w!==thisW)break}
-  return {cur,best};
+  return {cur:run,best,freezes,used};
 }
 const sessionsThisWeek=()=>sessionsInWeek(weekStart(today()));
 
@@ -594,6 +606,18 @@ function levelInfo(xp){
   return {level,into:xp,need,title:TITLES[Math.min(TITLES.length-1,Math.floor((level-1)/3))]};
 }
 const totalXP=()=>S.sessions.reduce((a,s)=>a+(s.xp||0),0)+Object.keys(S.questsDone).length*60;
+/* Speed-Ligen nach eSpeed-Bestwert (Schwellen in mph, wie im Golf üblich) */
+const LEAGUES=[{n:'Bronze',i:'🥉',mph:0,c:'#cd7f32'},{n:'Silber',i:'🥈',mph:90,c:'#a9b4c0'},{n:'Gold',i:'🥇',mph:100,c:'#ffc400'},
+  {n:'Platin',i:'💠',mph:110,c:'#5ccfe0'},{n:'Diamant',i:'💎',mph:120,c:'#8fa8ff'},{n:'Champion',i:'👑',mph:130,c:'#ff9f1a'}];
+function leagueInfo(pbK){
+  const mph=(pbK||0)/MPH;let i=0;LEAGUES.forEach((l,k)=>{if(mph>=l.mph)i=k});
+  const cur=LEAGUES[i],nx=LEAGUES[i+1];
+  return {i,cur,nx,mph,prog:nx?Math.max(0,Math.min(1,(mph-cur.mph)/(nx.mph-cur.mph))):1,toNextK:nx?nx.mph*MPH-(pbK||0):0};
+}
+const pbNow=()=>{const es=eStats();return es?es.pb:0};
+const maxE=sess=>Math.max(0,...sess.sets.map(x=>x.max>0?emaxOf(x):0));
+/* Tagesziel: bester eSpeed der letzten 28 Tage + 0,3 mph – knapp über dem aktuellen Niveau */
+function dayTarget(){const es=eStats();return es?Math.ceil((es.cur/MPH+0.3)*10)/10*MPH:0}
 const pbKey=x=>x.dev==='driver'?'driver':x.dev+':'+x.w;
 const pbLabel=k=>k==='E'?'eSpeed':k==='driver'?'Driver':`${DEV[k.split(':')[0]].name} ${k.split(':')[1]} g`;
 function computePBs(sess){
@@ -615,15 +639,27 @@ function calcXP(sess){
   if(new Set(sess.sets.filter(x=>x.dev!=='driver').map(x=>x.lvl)).size>=3)xp+=40;
   xp+=(sess.pbs||[]).length*60;
   if(sess.rpe)xp+=10;
+  if(sess.targetHit)xp+=50;
   return xp;
 }
+/* Wochenquests: immer das Wochenziel plus zwei wechselnde Quests (fest je Woche) */
+function restBefore(x){const prev=S.sessions.filter(y=>y.id!==x.id&&y.date<x.date).map(y=>y.date).sort().pop();return !prev||diffDays(x.date,prev)>=2}
+const QUEST_POOL=[
+  {k:'sw',icon:'💥',name:t=>`${t*25} Swings sammeln`,max:t=>t*25,cur:ss=>ss.reduce((a,x)=>a+swingsOf(x),0)},
+  {k:'pb',icon:'🏆',name:()=>'Einen neuen Bestwert aufstellen',max:()=>1,cur:ss=>ss.some(x=>(x.pbs||[]).length)?1:0},
+  {k:'gegen',icon:'🔄',name:()=>'3 Sätze auf der Gegenseite',max:()=>3,cur:ss=>ss.reduce((a,x)=>a+x.sets.filter(y=>y.side==='gegen').length,0)},
+  {k:'all',icon:'🎛️',name:()=>'Leicht, Mittel und Schwer in einer Einheit',max:()=>1,cur:ss=>ss.some(x=>new Set(x.sets.filter(y=>y.dev!=='driver').map(y=>y.lvl)).size>=3)?1:0},
+  {k:'goal',icon:'🎯',name:()=>'Ein Tagesziel knacken',max:()=>1,cur:ss=>ss.some(x=>x.targetHit)?1:0},
+  {k:'rpe',icon:'📝',name:()=>'Bei 2 Einheiten die Anstrengung eintragen',max:()=>2,cur:ss=>ss.filter(x=>x.rpe).length},
+  {k:'rest',icon:'😴',name:()=>'2 Einheiten mit Ruhetag davor',max:()=>2,cur:ss=>ss.filter(restBefore).length},
+  {k:'dev',icon:'🧰',name:()=>'Zwei verschiedene Geräte nutzen',max:()=>2,cur:ss=>new Set(ss.flatMap(x=>x.sets.map(y=>y.dev))).size}
+];
 function weeklyQuests(ws=weekStart(today())){
-  const ss=sessionsInWeek(ws),sw=ss.reduce((a,s)=>a+swingsOf(s),0),t=S.settings.weekly;
-  return [
-    {id:'q-sess-'+ws,icon:'📅',name:`${t} Einheiten absolvieren`,cur:ss.length,max:t},
-    {id:'q-sw-'+ws,icon:'💥',name:`${t*25} Swings sammeln`,cur:sw,max:t*25},
-    {id:'q-pb-'+ws,icon:'🏆',name:'Einen neuen Bestwert aufstellen',cur:ss.some(s=>(s.pbs||[]).length)?1:0,max:1}
-  ];
+  const ss=sessionsInWeek(ws),t=S.settings.weekly,n=QUEST_POOL.length;
+  let h=0;for(const ch of ws)h=(h*31+ch.charCodeAt(0))>>>0;
+  const a=h%n,b=(a+1+Math.floor(h/n)%(n-1))%n;
+  return [{id:'q-sess-'+ws,icon:'📅',name:`${t} Einheiten absolvieren`,cur:ss.length,max:t},
+    ...[a,b].map(k=>{const q=QUEST_POOL[k];return {id:`q-${q.k}-${ws}`,icon:q.icon,name:q.name(t),cur:q.cur(ss),max:q.max(t)}})];
 }
 function badgeCtx(){
   const es=eStats(),n=S.sessions.length,sw=S.sessions.reduce((a,s)=>a+swingsOf(s),0);
@@ -632,31 +668,40 @@ function badgeCtx(){
     pbs:S.sessions.reduce((a,s)=>a+(s.pbs||[]).length,0),gainPct,
     allLv:S.sessions.some(s=>new Set(s.sets.filter(x=>x.dev!=='driver').map(x=>x.lvl)).size>=3),
     devs:new Set(S.sessions.flatMap(s=>s.sets.map(x=>x.dev))).size,
-    goal:!!(goalK&&es&&es.pb>=goalK),block:programPos().abs>=4&&n>=8};
+    goal:!!(goalK&&es&&es.pb>=goalK),block:programPos().abs>=4&&n>=8,
+    pbMph:es?es.pb/MPH:0,gegen:S.sessions.reduce((a,s)=>a+s.sets.filter(x=>x.side==='gegen').length,0),
+    hits:S.sessions.filter(s=>s.targetHit).length,rpeN:S.sessions.filter(s=>s.rpe).length,
+    early:S.sessions.some(s=>s.dur&&new Date((s.created||0)-s.dur*1000).getHours()<8)};
 }
 const BADGES=[
   {id:'first',i:'⛳',n:'Erster Abschlag',d:'Erste Einheit gespeichert',t:c=>c.n>=1},
-  {id:'n10',i:'🔟',n:'Routine',d:'10 Einheiten',t:c=>c.n>=10},
-  {id:'n25',i:'🥉',n:'Dauerbrenner',d:'25 Einheiten',t:c=>c.n>=25},
-  {id:'n50',i:'🥈',n:'Halbzeit-Held',d:'50 Einheiten',t:c=>c.n>=50},
-  {id:'n100',i:'🥇',n:'Centurion',d:'100 Einheiten',t:c=>c.n>=100},
-  {id:'sw500',i:'💪',n:'Swing-Maschine',d:'500 Swings',t:c=>c.sw>=500},
-  {id:'sw2500',i:'🔥',n:'Feuerwerk',d:'2.500 Swings',t:c=>c.sw>=2500},
-  {id:'sw10000',i:'🚀',n:'Raketenantrieb',d:'10.000 Swings',t:c=>c.sw>=10000},
-  {id:'st2',i:'📈',n:'Dranbleiber',d:'2 Wochen in Folge Wochenziel',t:c=>c.streak>=2},
-  {id:'st4',i:'🔁',n:'Gewohnheitstier',d:'4 Wochen in Folge Wochenziel',t:c=>c.streak>=4},
-  {id:'st12',i:'🧱',n:'Eiserner Wille',d:'12 Wochen in Folge Wochenziel',t:c=>c.streak>=12},
-  {id:'test1',i:'🎯',n:'Messstation',d:'Ersten Speed-Test absolviert',t:c=>c.tests>=1},
-  {id:'test4',i:'📊',n:'Datenfreund',d:'4 Speed-Tests absolviert',t:c=>c.tests>=4},
-  {id:'pb1',i:'⚡',n:'Neuer Rekord',d:'Ersten Bestwert aufgestellt',t:c=>c.pbs>=1},
-  {id:'pb10',i:'🏅',n:'Rekordjäger',d:'10 Bestwerte aufgestellt',t:c=>c.pbs>=10},
+  {id:'n10',p:c=>[c.n,10],i:'🔟',n:'Routine',d:'10 Einheiten',t:c=>c.n>=10},
+  {id:'n25',p:c=>[c.n,25],i:'🥉',n:'Dauerbrenner',d:'25 Einheiten',t:c=>c.n>=25},
+  {id:'n50',p:c=>[c.n,50],i:'🥈',n:'Halbzeit-Held',d:'50 Einheiten',t:c=>c.n>=50},
+  {id:'n100',p:c=>[c.n,100],i:'🥇',n:'Centurion',d:'100 Einheiten',t:c=>c.n>=100},
+  {id:'sw500',p:c=>[c.sw,500],i:'💪',n:'Swing-Maschine',d:'500 Swings',t:c=>c.sw>=500},
+  {id:'sw2500',p:c=>[c.sw,2500],i:'🔥',n:'Feuerwerk',d:'2.500 Swings',t:c=>c.sw>=2500},
+  {id:'sw10000',p:c=>[c.sw,10000],i:'🚀',n:'Raketenantrieb',d:'10.000 Swings',t:c=>c.sw>=10000},
+  {id:'st2',p:c=>[c.streak,2],i:'📈',n:'Dranbleiber',d:'2 Wochen in Folge Wochenziel',t:c=>c.streak>=2},
+  {id:'st4',p:c=>[c.streak,4],i:'🔁',n:'Gewohnheitstier',d:'4 Wochen in Folge Wochenziel',t:c=>c.streak>=4},
+  {id:'st12',p:c=>[c.streak,12],i:'🧱',n:'Eiserner Wille',d:'12 Wochen in Folge Wochenziel',t:c=>c.streak>=12},
+  {id:'test1',p:c=>[c.tests,1],i:'🎯',n:'Messstation',d:'Ersten Speed-Test absolviert',t:c=>c.tests>=1},
+  {id:'test4',p:c=>[c.tests,4],i:'📊',n:'Datenfreund',d:'4 Speed-Tests absolviert',t:c=>c.tests>=4},
+  {id:'pb1',p:c=>[c.pbs,1],i:'⚡',n:'Neuer Rekord',d:'Ersten Bestwert aufgestellt',t:c=>c.pbs>=1},
+  {id:'pb10',p:c=>[c.pbs,10],i:'🏅',n:'Rekordjäger',d:'10 Bestwerte aufgestellt',t:c=>c.pbs>=10},
   {id:'g2',i:'🌱',n:'Auf dem Weg',d:'+2 % eSpeed ggü. Start',t:c=>c.gainPct>=2},
   {id:'g5',i:'🌿',n:'Sichtbar schneller',d:'+5 % eSpeed ggü. Start',t:c=>c.gainPct>=5},
   {id:'g10',i:'🌳',n:'Speed-Monster',d:'+10 % eSpeed ggü. Start',t:c=>c.gainPct>=10},
   {id:'all',i:'🎛️',n:'Allrounder',d:'Leicht, Mittel & Schwer in einer Einheit',t:c=>c.allLv},
   {id:'devs',i:'🧰',n:'Werkzeugkasten',d:'Stack, Pure2 und Driver genutzt',t:c=>c.devs>=3},
   {id:'block',i:'🗓️',n:'Block abgeschlossen',d:'4-Wochen-Block mit ≥ 8 Einheiten',t:c=>c.block},
-  {id:'goal',i:'👑',n:'Ziel erreicht',d:'Dein Speed-Ziel geknackt',t:c=>c.goal}
+  {id:'goal',i:'👑',n:'Ziel erreicht',d:'Dein Speed-Ziel geknackt',t:c=>c.goal},
+  {id:'hit1',i:'🎯',n:'Volltreffer',d:'Erstes Tagesziel geknackt',p:c=>[c.hits,1],t:c=>c.hits>=1},
+  {id:'hit10',i:'🏹',n:'Zielsicher',d:'10 Tagesziele geknackt',p:c=>[c.hits,10],t:c=>c.hits>=10},
+  {id:'gegen10',i:'🔄',n:'Beidhänder',d:'10 Sätze auf der Gegenseite',p:c=>[c.gegen,10],t:c=>c.gegen>=10},
+  {id:'rpe10',i:'📝',n:'Selbstkenner',d:'Bei 10 Einheiten die Anstrengung eingetragen',p:c=>[c.rpeN,10],t:c=>c.rpeN>=10},
+  {id:'early',i:'🌅',n:'Frühaufsteher',d:'Einheit vor 8 Uhr begonnen',t:c=>c.early},
+  ...[90,95,100,105,110,115,120,125,130].map(m=>({id:'club'+m,i:m>=120?'💎':m>=110?'💠':m>=100?'🏁':'🚩',n:`${m}-mph-Club`,d:`eSpeed-Bestwert ab ${m} mph`,club:m,p:c=>[Math.round(c.pbMph*10)/10,m],t:c=>c.pbMph>=m}))
 ];
 function checkBadges(silent){
   const c=badgeCtx(),fresh=[];
@@ -853,6 +898,18 @@ function heroHtml(es,compact){
     ${compact?'':`<div class="small muted" style="margin-top:8px">Bestwert eSpeed: <b class="num" style="color:var(--text)">${fmt(es.pb)}</b> · ${es.n} Messtage</div>`}
     ${goalK?`<div style="margin-top:10px"><div class="row sp tiny muted"><span>Ziel ${fmt(goalK)} ${uLabel()}</span><span>${prog!=null?Math.round(prog*100)+' %':''}</span></div><div class="bar" style="margin-top:4px"><i style="width:${(prog||0)*100}%"></i></div>${eta?`<div class="tiny muted" style="margin-top:4px">${eta}</div>`:''}</div>`:'<div class="tiny muted" style="margin-top:10px">Setze in den Einstellungen ein Ziel.</div>'}`;
 }
+function milestonesHtml(){
+  const es=eStats(),lg=leagueInfo(es?es.pb:0),c=badgeCtx(),items=[];
+  if(es&&lg.nx)items.push({i:lg.nx.i,t:`${lg.nx.n}-Liga`,sub:`noch ${fmt(lg.toNextK)} ${uLabel()} eSpeed-Bestwert`,p:lg.prog});
+  const nf=v=>Number.isInteger(v)?v.toLocaleString('de-DE'):v.toLocaleString('de-DE',{maximumFractionDigits:1});
+  BADGES.filter(b=>!S.badges[b.id]&&b.p&&!b.club).map(b=>{const [cur,max]=b.p(c);return {b,cur,max,r:Math.min(.99,cur/max)}})
+    .sort((x,y)=>y.r-x.r).slice(0,items.length?2:3)
+    .forEach(o=>items.push({i:o.b.i,t:o.b.n,sub:`${nf(Math.min(o.cur,o.max))} / ${nf(o.max)} · ${o.b.d}`,p:o.r}));
+  const club=BADGES.find(b=>b.club&&!S.badges[b.id]);
+  if(es&&club&&!items.some(x=>x.t===club.n)&&items.length<4)items.push({i:club.i,t:club.n,sub:`Bestwert ${nf(Math.round(c.pbMph*10)/10)} / ${club.club} mph`,p:Math.min(.99,c.pbMph/club.club)});
+  return items.length?`<div class="stack-v">${items.map(x=>`<div class="ms"><span class="mi">${x.i}</span><div class="row sp small"><b>${x.t}</b><span class="tiny muted num">${Math.round(x.p*100)} %</span></div><div><div class="tiny muted">${x.sub}</div><div class="bar" style="margin-top:4px"><i style="width:${x.p*100}%"></i></div></div></div>`).join('')}</div>`
+    :'<div class="small muted">Starte mit einem Speed-Test – dann zeigen sich hier deine nächsten Ziele.</div>';
+}
 function nextHtml(){
   const pos=programPos(),kind=suggestedKind(),dev=S.settings.device,plan=planFor(kind,pos.week,dev);
   return `<div class="row sp wrap"><div><h2>${KINDS[kind].name} · ${plan.length} Sätze</h2><div class="small muted">${KINDS[kind].desc}</div></div><a class="btn primary" href="#/train">▶ Training</a></div>
@@ -863,10 +920,12 @@ function pageDash(){
   const xp=totalXP(),li=levelInfo(xp);
   const ringHtml=`<div class="ringwrap">${ring(sw.length/target,`${sw.length}/${target}`,'Einheiten',sw.length>=target?'var(--ok)':'var(--accent)',c?84:108)}
     <div class="small"><div><b>${sw.reduce((a,s)=>a+swingsOf(s),0)}</b> Swings</div><div class="muted">${pos.pre?'–':`Wo ${pos.week+1}/4 · ${WEEKS[pos.week].name}`}</div></div></div>`;
-  const streakHtml=`<div class="big num">${st.cur}<small>${st.cur===1?'Wo.':'Wochen'}</small></div><div class="small muted" style="margin-top:6px">Serie · Rekord ${st.best}</div>`;
+  const streakHtml=`<div class="big num">${st.cur}<small>${st.cur===1?'Wo.':'Wochen'}</small></div><div class="small muted" style="margin-top:6px">Serie · Rekord ${st.best}</div>${st.freezes?`<div style="margin-top:6px"><span class="freeze" title="Überbrückt automatisch eine verpasste Woche">❄️ ${st.freezes} Serien-Schutz</span></div>`:''}`;
+  const lg=leagueInfo(es?es.pb:0);
   const lvlHtml=`<div class="big num">${li.level}<small>${esc(li.title)}</small></div>
     <div class="bar" style="margin:10px 0 4px"><i style="width:${li.into/li.need*100}%"></i></div>
-    <div class="row sp tiny muted"><span>${li.into} / ${li.need} XP</span><span>Gesamt ${xp}</span></div>`;
+    <div class="row sp tiny muted"><span>${li.into} / ${li.need} XP</span><span>Gesamt ${xp}</span></div>
+    ${es?`<div class="small" style="margin-top:8px">${lg.cur.i} <b>${lg.cur.n}-Liga</b>${lg.nx?` <span class="muted">· noch ${fmt(lg.toNextK)} bis ${lg.nx.n}</span>`:''}</div>`:''}`;
   const ins=insights().map(i=>`<div class="note ${i.k}">${i.t}</div>`).join('');
   const syncWarn=syncOn()?'':`<div class="note warn" style="margin-bottom:14px">☁️ <b>Dieses Gerät ist nicht mit dem zentralen Speicher verbunden.</b> Einheiten von anderen Geräten (und der Home-Bildschirm-App, die einen eigenen Speicher hat) erscheinen hier nicht. <a href="#/set" style="color:var(--accent);font-weight:700">Jetzt verbinden →</a></div>`;
   const quests=weeklyQuests().map(q=>`<div class="quest"><div class="row sp small"><span>${q.icon} ${q.name}</span><b class="num">${Math.min(q.cur,q.max)}/${q.max}${S.questsDone[q.id]?' ✅':''}</b></div><div class="bar"><i style="width:${Math.min(1,q.cur/q.max)*100}%;${q.cur>=q.max?'background:var(--ok)':''}"></i></div></div>`).join('');
@@ -880,6 +939,7 @@ function pageDash(){
       ${card('Nächste Einheit',nextHtml())}
       ${chart}
       ${card('Level',lvlHtml,{cls:'tile t4'})}
+      ${card('Nächste Meilensteine',milestonesHtml())}
       ${ins?card('Hinweise',`<div class="stack-v">${ins}</div>`):''}
     </div>`;
   }
@@ -895,7 +955,7 @@ function pageDash(){
   </div>
   <div class="grid g21" style="margin-bottom:14px">
     ${chart}
-    <div class="stack-v">${card('Nächste Einheit',nextHtml())}${card('Hinweise',`<div class="stack-v">${ins}</div>`)}</div>
+    <div class="stack-v">${card('Nächste Einheit',nextHtml())}${card('Nächste Meilensteine',milestonesHtml())}${card('Hinweise',`<div class="stack-v">${ins}</div>`)}</div>
   </div>
   <div class="grid g3" style="margin-bottom:14px">
     ${card('Bestwerte · Radar',`<div class="stack-v">${pbRows}</div><div class="tiny muted" style="margin-top:8px">Großer Wert = Radar, kleiner Wert = äquivalenter Driver-Speed.</div>`)}
@@ -916,7 +976,7 @@ let G=null,undoBuf=null;
 /* Entwurf der laufenden Einheit: wird nach jedem Satz gesichert, damit nichts verloren geht,
    wenn iOS die Seite im Hintergrund beendet oder neu lädt. */
 const DRAFT_KEY='speedlab.draft';
-function saveDraft(){try{if(G)localStorage.setItem(DRAFT_KEY,JSON.stringify({kind:G.kind,steps:G.steps,i:G.i,sets:G.sets,start:G.start,warm:G.warm,date:G.date||today()}))}catch(e){}}
+function saveDraft(){try{if(G)localStorage.setItem(DRAFT_KEY,JSON.stringify({kind:G.kind,steps:G.steps,i:G.i,sets:G.sets,start:G.start,warm:G.warm,date:G.date||today(),target:G.target||0,pbE:G.pbE||0,hitAnn:!!G.hitAnn,pbAnn:!!G.pbAnn}))}catch(e){}}
 function clearDraft(){try{localStorage.removeItem(DRAFT_KEY)}catch(e){}}
 function loadDraft(){try{const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||'null');return d&&d.steps?d:null}catch(e){return null}}
 function draftBanner(){
@@ -974,7 +1034,7 @@ function startRun(kind){
   if(kind==='test'){for(let i=0;i<3;i++)steps.push({t:'set',...mkSet('driver','M','normal',5),test:true})}
   else{planFor(kind,pos.week,dev).forEach(s=>steps.push({t:'set',...s}));if(S.settings.transfer&&dev!=='driver')steps.push({t:'set',...mkSet('driver','M','normal',3),transfer:true})}
   steps.push({t:'finish'});
-  G={kind,steps,i:0,sets:[],resting:0,timer:null,start:Date.now(),warm:[],cur:[],date:today()};saveDraft();
+  G={kind,steps,i:0,sets:[],resting:0,timer:null,start:Date.now(),warm:[],cur:[],date:today(),target:dayTarget(),pbE:pbNow()};saveDraft();
   try{navigator.wakeLock?.request('screen').then(l=>G.lock=l).catch(()=>{})}catch(e){}
   render();
 }
@@ -986,10 +1046,21 @@ function setCue(st){
 function swingCells(st){
   return Array.from({length:st.swings},(_,i)=>`<div class="swcell"><div class="n">Swing ${i+1}</div><input type="number" step="0.1" inputmode="decimal" class="swin" enterkeyhint="next" data-i="${i}" value="${G.cur[i]??''}" placeholder="–"><div class="es" id="es${i}"></div></div>`).join('');
 }
+function goalLineHtml(best){
+  if(!G.target)return '';
+  const hit=best>=G.target-1e-6;
+  return `<div class="goalline ${hit?'done':''}" id="goalLine"><span>🎯 Tagesziel <b class="num">${fmt(G.target)}</b> ${uLabel()} eSpeed</span><span class="num">${hit?'<b>geknackt ✓</b> +50 XP':`heute bisher <b>${best?fmt(best):'–'}</b>`}</span></div>`;
+}
 function updateSwingStats(){
   const st=G.steps[G.i];if(!st||st.t!=='set')return;
   const vals=$$('.swin').map(el=>parseFloat(el.value)),ok=vals.filter(v=>v>0);
   G.cur=vals.map(v=>isNaN(v)?'':v);
+  const es=vals.map(v=>v>0&&plausible(v)?eSpeed(st.dev,st.w,fromU(v)):0);
+  $$('.swcell').forEach((c,i)=>{c.classList.toggle('rec',G.pbE>0&&es[i]>G.pbE+1e-6);c.classList.toggle('hit',!!G.target&&es[i]>=G.target-1e-6&&!(G.pbE>0&&es[i]>G.pbE+1e-6))});
+  const best=Math.max(0,...G.sets.map(x=>x.max>0?emaxOf(x):0),...es);
+  const gl=$('#goalLine');if(gl)gl.outerHTML=goalLineHtml(best);
+  if(G.pbE>0&&best>G.pbE+1e-6&&!G.pbAnn){G.pbAnn=true;beep(1320,.25);toast(`⚡ <b>Neuer eSpeed-Rekord:</b> ${fmt(best)} ${uLabel()}!`)}
+  if(G.target&&best>=G.target-1e-6&&!G.hitAnn){G.hitAnn=true;setTimeout(()=>beep(1046,.2),300);toast('🎯 <b>Tagesziel geknackt!</b> +50 XP')}
   vals.forEach((v,i)=>{const el=$('#es'+i);if(el)el.textContent=v>0&&st.dev!=='driver'?'≈ '+toU(eSpeed(st.dev,st.w,fromU(v))).toFixed(1):''});
   const s=$('#runSum');
   if(s)s.innerHTML=ok.length?`Bester Swing: <b>${Math.max(...ok).toFixed(1)}</b> ${uLabel()}${st.dev!=='driver'?` <span class="eq">≈ ${toU(eSpeed(st.dev,st.w,fromU(Math.max(...ok)))).toFixed(1)} Driver-Speed</span>`:''}`:'&nbsp;';
@@ -1015,6 +1086,7 @@ function runnerView(){
     body=`<div class="card stepcard" style="border-top:4px solid ${col}"><div class="muted small">Satz ${idx} von ${total}</div>
       <div style="margin:8px 0">${dvPicker('setdev',st.dev)}</div>
       <div class="bigstick" style="margin:6px 0">${lvTxt}</div>
+      ${goalLineHtml(Math.max(0,...G.sets.map(x=>x.max>0?emaxOf(x):0)))}
       <div class="row wrap" style="justify-content:center;gap:6px"><span class="tag">${sideName(st.side)}</span><span class="tag">${st.swings} Swings</span>${st.dev!=='driver'?`<span class="tag">Trägheit ${Math.round(inertiaRatio(st.dev,st.w)*100)} % Driver</span>`:''}</div>
       <div class="note" style="margin:12px 0;text-align:left">${setCue(st)}</div>
       <div class="tiny muted">Radar-Wert pro Swing (${uLabel()})${st.dev!=='driver'?' – darunter der Driver-Äquivalent-Speed':''}</div>
@@ -1105,30 +1177,33 @@ function saveEditor(id){
   }).filter(x=>x.swings>0);
   if(!sets.length){toast('Bitte mindestens einen Satz mit Messwerten eintragen.');return}
   const old=id?S.sessions.find(s=>s.id===id):null;
-  const sess={id:old?.id||uid(),created:old?.created||Date.now(),date:$('#e-date').value||today(),type:$('#e-type').value,kind:old?.kind,
+  const sess={id:old?.id||uid(),created:old?.created||Date.now(),date:$('#e-date').value||today(),type:$('#e-type').value,kind:old?.kind,target:old?.target,dur:old?.dur,
     sets,rpe:+$('#e-rpe').value||null,note:$('#e-note').value.trim().slice(0,1000),pain:$('#e-pain').checked};
   commitSession(sess,!!old);closeModal();render();
 }
 function commitSession(sess,isEdit){
-  const before=levelInfo(totalXP()).level;
+  const before=levelInfo(totalXP()).level,lgBefore=leagueInfo(pbNow()).i;
+  if(sess.target)sess.targetHit=maxE(sess)>=sess.target-1e-6;else delete sess.targetHit;
   sess.pbs=computePBs(sess);sess.xp=calcXP(sess);sess.mod=Date.now();
   if(isEdit){const i=S.sessions.findIndex(s=>s.id===sess.id);S.sessions[i]=sess}else S.sessions.push(sess);
   const fresh=checkBadges(true),qs=checkQuests(weekStart(sess.date));
   persist();doSync();                               // gespeicherte Einheit sofort hochladen
-  const after=levelInfo(totalXP());
-  return {fresh,qs,levelUp:after.level>before?after:null};
+  const after=levelInfo(totalXP()),lg=leagueInfo(pbNow());
+  return {fresh,qs,levelUp:after.level>before?after:null,leagueUp:lg.i>lgBefore?lg.cur:null};
 }
 function summarySheet(sess,res){
   const li=levelInfo(totalXP());
   openModal(`<div style="text-align:center"><div style="font-size:3rem">${(sess.pbs.length||res.levelUp)?'🏆':'✅'}</div><h2>Einheit gespeichert</h2>
   <div class="big num" style="margin:8px 0">+${sess.xp} <small>XP</small></div>
   ${sess.pbs.map(p=>`<div class="note" style="margin:6px 0;text-align:left">🏆 <b>Neuer Bestwert ${pbLabel(p.key)}:</b> ${fmt(p.val)} ${uLabel()} (vorher ${fmt(p.prev)}, ${fmtSigned(p.val-p.prev)})</div>`).join('')}
+  ${res.leagueUp?`<div class="note" style="margin:6px 0;text-align:left;border-color:${res.leagueUp.c}">${res.leagueUp.i} <b>Aufstieg in die ${res.leagueUp.n}-Liga!</b></div>`:''}
+  ${sess.target?`<div class="note ${sess.targetHit?'':'warn'}" style="margin:6px 0;text-align:left">🎯 Tagesziel ${fmt(sess.target)} ${uLabel()}: ${sess.targetHit?'<b>geknackt</b> (+50 XP)':`knapp verfehlt – bester eSpeed ${fmt(maxE(sess))}`}</div>`:''}
   ${res.levelUp?`<div class="note" style="margin:6px 0;text-align:left">⭐ <b>Level ${res.levelUp.level}</b> – ${esc(res.levelUp.title)}!</div>`:''}
   ${res.qs.map(q=>`<div class="note" style="margin:6px 0;text-align:left">${q.icon} Quest erledigt: ${q.name} (+60 XP)</div>`).join('')}
   ${res.fresh.map(b=>`<div class="note" style="margin:6px 0;text-align:left">${b.i} Abzeichen: <b>${b.n}</b> – ${b.d}</div>`).join('')}
   <div class="bar" style="margin:14px 0 4px"><i style="width:${li.into/li.need*100}%"></i></div><div class="tiny muted">Level ${li.level} · ${li.into}/${li.need} XP</div>
   <button class="btn primary lg" style="margin-top:16px" data-a="closeModal">Weiter</button></div>`);
-  if(sess.pbs.length||res.levelUp||res.fresh.length)confetti();
+  if(sess.pbs.length||res.levelUp||res.leagueUp||res.fresh.length||sess.targetHit)confetti();
 }
 
 /* ---------- Auswertung ---------- */
@@ -1193,18 +1268,23 @@ function afterAna(){
 /* ---------- Erfolge ---------- */
 function pageAch(){
   const xp=totalXP(),li=levelInfo(xp),st=weekStreaks(),got=Object.keys(S.badges).length,c=isCompact();
-  const bd=BADGES.map(b=>{const d=S.badges[b.id];return `<div class="badge ${d?'':'locked'}"><div class="bi">${b.i}</div><div><b>${b.n}</b><div class="small muted">${b.d}</div><div class="tiny" style="color:var(--ok)">${d?'Erreicht am '+fmtShort(d):'Noch gesperrt'}</div></div></div>`}).join('');
+  const bc=badgeCtx(),nf=v=>Number.isInteger(v)?v:Math.round(v*10)/10;
+  const bd=[...BADGES].sort((a,b)=>(S.badges[b.id]?1:0)-(S.badges[a.id]?1:0)).map(b=>{const d=S.badges[b.id];let prog='';
+    if(!d&&b.p){const [cur,max]=b.p(bc);prog=`<div class="bar" style="margin-top:5px"><i style="width:${Math.min(100,cur/max*100)}%"></i></div><div class="tiny muted">${nf(Math.min(cur,max))} / ${max}</div>`}
+    return `<div class="badge ${d?'':'locked'}" style="${!d&&b.p?'opacity:.8;filter:none':''}"><div class="bi">${b.i}</div><div style="flex:1;min-width:0"><b>${b.n}</b><div class="small muted">${b.d}</div>${d?`<div class="tiny" style="color:var(--ok)">Erreicht am ${fmtShort(d)}</div>`:prog||'<div class="tiny muted">Noch gesperrt</div>'}</div></div>`}).join('');
+  const es=eStats(),lg=leagueInfo(es?es.pb:0),hits=S.sessions.filter(s=>s.targetHit).length,tgt=S.sessions.filter(s=>s.target).length;
+  const leagues=LEAGUES.map((l,k)=>`<div class="league" style="${k===lg.i?`background:color-mix(in srgb,${l.c} 22%,transparent)`:'opacity:'+(k<lg.i?.75:.45)}"><span>${l.i}</span><span style="flex:1">${l.n}</span><span class="tiny muted">ab ${l.mph} mph</span></div>`).join('');
   const quests=weeklyQuests().map(q=>`<div class="quest"><div class="row sp"><span>${q.icon} ${q.name}</span><b class="num">${Math.min(q.cur,q.max)}/${q.max}${S.questsDone[q.id]?' ✅':''}</b></div><div class="bar"><i style="width:${Math.min(1,q.cur/q.max)*100}%"></i></div></div>`).join('');
   const titles=TITLES.map((t,i)=>`<div class="row sp small" style="${Math.floor((li.level-1)/3)===i?'color:var(--accent);font-weight:700':'color:var(--muted)'}"><span>Level ${i*3+1}–${i*3+3}</span><span>${t}</span></div>`).join('');
   return `${head('Erfolge',`${got} von ${BADGES.length} Abzeichen`)}
   <div class="grid g3" style="margin-bottom:14px">
+    ${card('Speed-Liga',`<div class="big num" style="font-size:2rem">${lg.cur.i} ${lg.cur.n}</div>${es&&lg.nx?`<div class="bar" style="margin:10px 0 4px"><i style="width:${lg.prog*100}%;background:${lg.nx.c}"></i></div><div class="tiny muted">noch ${fmt(lg.toNextK)} ${uLabel()} bis ${lg.nx.i} ${lg.nx.n}</div>`:`<div class="tiny muted" style="margin-top:8px">${es?'Höchste Liga erreicht!':'Nach dem ersten Messwert geht es los.'}</div>`}<div class="stack-v" style="gap:4px;margin-top:10px">${leagues}</div>`)}
     ${card('Level',`<div class="big num">${li.level}<small>${esc(li.title)}</small></div><div class="bar" style="margin:10px 0 4px"><i style="width:${li.into/li.need*100}%"></i></div><div class="tiny muted">${li.into} / ${li.need} XP bis Level ${li.level+1} · Gesamt ${xp} XP</div>`)}
-    ${card('Serie',`<div class="big num">${st.cur}<small>Wochen</small></div><div class="small muted" style="margin-top:6px">Rekord: ${st.best} · Ziel: ${S.settings.weekly} Einheiten/Woche</div>`)}
-    ${card('Wochenquests',`<div class="stack-v">${quests}</div>`)}
+    ${card('Serie',`<div class="big num">${st.cur}<small>Wochen</small></div><div class="small muted" style="margin-top:6px">Rekord: ${st.best} · Ziel: ${S.settings.weekly} Einheiten/Woche</div><div style="margin-top:8px"><span class="freeze">❄️ ${st.freezes} Serien-Schutz</span></div><div class="tiny muted" style="margin-top:6px">Alle 4 Wochen mit erreichtem Ziel gibt es einen Schutz (max. 2). Er überbrückt eine verpasste Woche automatisch${st.used?` – bisher ${st.used}× genutzt`:''}.</div>`)}
   </div>
   <div class="grid g21"><div>${card('Abzeichen',`<div class="grid g2 keep2" style="${c?'grid-template-columns:minmax(0,1fr)':''}">${bd}</div>`)}</div>
-  <div class="stack-v">${card('Titel',`<div class="stack-v" style="gap:6px">${titles}</div>`)}
-  ${card('So gibt es XP',`<ul class="small" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Einheit: <b>100 XP</b> (Test: 80)</li><li>Jeder Swing: <b>+1 XP</b></li><li>Leicht, Mittel & Schwer genutzt: <b>+40 XP</b></li><li>Neuer Bestwert (je Gewicht/eSpeed): <b>+60 XP</b></li><li>RPE eingetragen: <b>+10 XP</b></li><li>Wochenquest: <b>+60 XP</b></li></ul>`)}</div></div>`;
+  <div class="stack-v">${card('Wochenquests',`<div class="stack-v">${quests}</div>`)}${card('Tagesziele',`<div class="big num">${hits}<small>von ${tgt}</small></div><div class="small muted" style="margin-top:6px">geknackt. Das Ziel liegt 0,3 mph über deinem besten eSpeed der letzten 4 Wochen.</div>`)}${card('Titel',`<div class="stack-v" style="gap:6px">${titles}</div>`)}
+  ${card('So gibt es XP',`<ul class="small" style="margin:0;padding-left:18px;display:grid;gap:4px"><li>Einheit: <b>100 XP</b> (Test: 80)</li><li>Jeder Swing: <b>+1 XP</b></li><li>Leicht, Mittel & Schwer genutzt: <b>+40 XP</b></li><li>Neuer Bestwert (je Gewicht/eSpeed): <b>+60 XP</b></li><li>RPE eingetragen: <b>+10 XP</b></li><li>Tagesziel geknackt: <b>+50 XP</b></li><li>Wochenquest: <b>+60 XP</b></li></ul><div class="tiny muted" style="margin-top:8px">Die Wochenquests wechseln jede Woche – eine davon belohnt auch Ruhetage.</div>`)}</div></div>`;
 }
 
 /* ---------- Einstellungen ---------- */
@@ -1446,7 +1526,7 @@ const route=()=>(location.hash.replace(/^#\/?/,'')||'dash').split('?')[0];
 function render(){
   const r=PAGES[route()]?route():'dash';
   document.body.classList.toggle('compact',isCompact());
-  $('#nav').innerHTML=`<div class="brand"><div class="logo">⛳</div>Speed Lab</div>`+NAV.map(([k,i,l])=>`<a href="#/${k}" class="${k===r?'on':''}"><span class="ic">${i}</span>${isCompact()&&k==='set'?'Mehr':l}</a>`).join('')+`<div class="navfoot">${syncOn()?'Zentral synchronisiert':'Daten nur lokal'}<br>${uLabel()} · v2.1</div>`;
+  $('#nav').innerHTML=`<div class="brand"><div class="logo">⛳</div>Speed Lab</div>`+NAV.map(([k,i,l])=>`<a href="#/${k}" class="${k===r?'on':''}"><span class="ic">${i}</span>${isCompact()&&k==='set'?'Mehr':l}</a>`).join('')+`<div class="navfoot">${syncOn()?'Zentral synchronisiert':'Daten nur lokal'}<br>${uLabel()} · v2.2</div>`;
   const y=scrollY;
   $('#view').innerHTML=PAGES[r]()+((G&&r==='train')?'':footer());
   AFTER[r]?.();
@@ -1491,7 +1571,7 @@ const A={
   warmchk(el){G.warm[+el.dataset.i]=el.checked;saveDraft()},
   draftResume(){const d=loadDraft();if(!d)return;G={...d,resting:0,timer:null,cur:[]};location.hash='#/train';render()},
   draftSave(){const d=loadDraft();if(!d||!d.sets.length)return;
-    const sess={id:uid(),created:Date.now(),date:d.date,type:d.kind==='test'?'test':'training',kind:d.kind==='test'?undefined:d.kind,sets:d.sets,rpe:null,note:'(aus unfertiger Einheit gespeichert)',pain:false};
+    const sess={id:uid(),created:Date.now(),date:d.date,type:d.kind==='test'?'test':'training',kind:d.kind==='test'?undefined:d.kind,sets:d.sets,rpe:null,note:'(aus unfertiger Einheit gespeichert)',pain:false,target:d.target||undefined};
     const res=commitSession(sess,false);clearDraft();render();summarySheet(sess,res)},
   draftDrop(){if(confirm('Unfertige Einheit endgültig verwerfen?')){clearDraft();render()}},
   next(){advance()},
@@ -1508,7 +1588,7 @@ const A={
   },
   finishRun(){
     const sess={id:uid(),created:Date.now(),date:today(),type:G.kind==='test'?'test':'training',kind:G.kind==='test'?undefined:G.kind,
-      sets:G.sets,rpe:+$('#rpe').value,note:$('#note').value.trim().slice(0,1000),pain:$('#pain').checked,dur:Math.round((Date.now()-G.start)/1000)};
+      sets:G.sets,rpe:+$('#rpe').value,note:$('#note').value.trim().slice(0,1000),pain:$('#pain').checked,dur:Math.round((Date.now()-G.start)/1000),target:G.target||undefined};
     if(!sess.sets.length){toast('Keine Sätze erfasst – nichts gespeichert.');stopRun();render();return}
     const res=commitSession(sess,false);stopRun();location.hash='#/dash';render();summarySheet(sess,res);
   },
