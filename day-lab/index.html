@@ -475,7 +475,7 @@ function trainPlanHTML(now){
     :`<div class="tses"><span class="em">🚶</span><div><div class="t1">${inPlan?'Frei – Erholung':'Nicht im Planzeitraum'}</div><div class="muted small">optional Spaziergang / Mobility</div></div></div>`;
   const daily=arrOf(TRS?.daily).map(id=>esc(tType(id).n||id)).join(' · ');
   return`${w?`<div class="tiny muted" style="margin-bottom:6px">Woche ${esc(w.w)}${w.phase?' · '+esc(TRS.phases?.[w.phase]||w.phase):''}${w.deload?' · Entlastungswoche':''}${w.km?' · '+esc(w.km)+' km':''}</div>`:''}
-  ${rows}${w?.note?`<div class="tiny muted" style="margin-top:6px">${esc(w.note)}</div>`:''}
+  ${rows}
   ${daily?`<div class="tiny muted" style="margin-top:8px">Täglich: ${daily}</div>`:''}
   <div class="row" style="justify-content:space-between;gap:10px;margin-top:10px"><div class="muted small">Morgen: ${tom.length?tom.map(id=>esc(tType(id).n||id)).join(' + '):'frei'}</div><a class="btn primary" href="../fit-lab/">Fit Lab</a></div>`;
 }
@@ -512,7 +512,10 @@ async function loadStack(force){
   }catch(e){stackErr=e.message}
   rerender();
 }
-const stIds=()=>new Set((STACK?.status_modes||[]).map(s=>s.id));
+// Status, die in Day Lab nicht angeboten werden (Wunsch 02.12.2026); die Daten bleiben unverändert
+const HIDE_STATUS=new Set(['vor_labor','vor_dst']);
+const stModes=()=>(STACK?.status_modes||[]).filter(s=>!HIDE_STATUS.has(s.id));
+const stIds=()=>new Set(stModes().map(s=>s.id));
 function activeStatus(k){
   const d=S.supp[k],ok=stIds();
   if(d?.st&&Array.isArray(d.st.v)&&!d.st.a)return{ids:d.st.v.filter(x=>ok.has(x)),auto:false};
@@ -576,7 +579,7 @@ function suppHTML(now){
   if(!STACK)return'<div class="empty">Lade Supplement-Stack …</div>';
   const k=key(now),d=S.supp[k],{ids,auto}=activeStatus(k),{A,vis,hid}=stackView(k);
   const smap=Object.fromEntries(STACK.status_modes.map(s=>[s.id,s]));
-  const chips=STACK.status_modes.map(s=>`<button class="stc ${A.has(s.id)?'on':''}" data-a="sst" data-id="${esc(s.id)}" aria-pressed="${A.has(s.id)}">${esc(s.icon||'')} ${esc(s.label)}</button>`).join('');
+  const chips=stModes().map(s=>`<button class="stc ${A.has(s.id)?'on':''}" data-a="sst" data-id="${esc(s.id)}" aria-pressed="${A.has(s.id)}">${esc(s.icon||'')} ${esc(s.label)}</button>`).join('');
   const hints=ids.map(s=>smap[s]?.hint?`<div>${esc(smap[s].icon||'')} ${esc(smap[s].hint)}</div>`:'').join('');
   const autoNote=auto?`<div class="tiny muted">${ids.length?'Vorauswahl aus dem Trainingsplan – antippen zum Ändern':'Kein Status für heute – bei Bedarf antippen'}</div>`:'';
   const rem=ids.flatMap(s=>arrOf(STACK.reminders?.[s]).map((t,i)=>({id:`r:${s}:${i}`,t,s})));
@@ -588,13 +591,14 @@ function suppHTML(now){
     const extra=[];
     if(f.type==='weekly'&&f.target)extra.push(`<b class="wk">${weekCount(it.id,k)}/${esc(f.target)} diese Woche</b>`);
     if(f.type==='situational'&&f.max_days)extra.push(`max. ${esc(f.max_days)} Tage`);
-    return`<div class="si ${on?'done':''}"><button class="ck ${on?'on':''}" data-a="sck" data-id="${esc(it.id)}" aria-label="${esc(it.name)} erledigt">${ic('check',16,3.2)}</button><div class="tx"><div class="sn">${esc(it.name)}${med?'<span class="bdg med">💊 Medikament</span>':''}${it.optional?'<span class="bdg opt">optional</span>':''}</div><div class="sd">${esc(it.dose||'')}${extra.length?' · '+extra.join(' · '):''}</div>${open?`${it.note?`<div class="snote">${esc(it.note)}</div>`:''}${it.warning?`<div class="swarn ${med?'med':''}">⚠️ ${esc(it.warning)}</div>`:''}`:''}</div>${it.note||it.warning?`<button class="mini sinfo ${it.warning?'w':''}" data-a="sinfo" data-id="${esc(it.id)}" aria-expanded="${open}" aria-label="Hinweis">${it.warning?'⚠️':'ⓘ'}</button>`:''}</div>`;
+    return`<div class="si ${on?'done':''}"><button class="ck ${on?'on':''}" data-a="sck" data-id="${esc(it.id)}" aria-label="${esc(it.name)} erledigt">${ic('check',16,3.2)}</button><div class="tx"><div class="sn">${esc(it.name)}${med?'<span class="bdg med">💊 Medikament</span>':''}${it.optional?'<span class="bdg opt">optional</span>':''}</div><div class="sd">${esc(it.dose||'')}${extra.length?' · '+extra.join(' · '):''}</div>${open?`${it.note?`<div class="snote">${esc(it.note)}</div>`:''}${it.warning?`<div class="swarn ${med?'med':''}">⚠️ ${esc(it.warning)}</div>`:''}`:''}</div>${it.note||it.warning?`<button class="mini sinfo" data-a="sinfo" data-id="${esc(it.id)}" aria-expanded="${open}" aria-label="Hinweis">ⓘ</button>`:''}</div>`;
   };
   const list=slots.map(s=>{const its=vis.filter(i=>i.slot===s.id);return its.length?`<div class="sgrp">${esc(s.icon||'')} ${esc(s.label)}</div>${its.map(row).join('')}`:''}).join('');
   const paused=arrOf(STACK.paused);
   const pausedHTML=(hid.length||paused.length)?`<div class="sgrp"><a href="#" data-a="spaused" style="color:inherit;text-decoration:none">${pausedOpen?'▾':'▸'} Heute pausiert (${hid.length})${paused.length?` · dauerhaft pausiert (${paused.length})`:''}</a></div>${pausedOpen?hid.map(h=>`<div class="si off"><span class="sx">⏸</span><div class="tx"><div class="sn">${esc(h.it.name)}</div><div class="sd">pausiert wegen ${h.why.map(s=>esc((smap[s]?.icon||'')+' '+(smap[s]?.label||s))).join(', ')}</div>${h.it.note?`<div class="snote">${esc(h.it.note)}</div>`:''}</div></div>`).join('')+paused.map(p=>`<div class="si off"><span class="sx">ℹ️</span><div class="tx"><div class="sn">${esc(p.name)}</div><div class="sd">pausiert${p.since?' seit '+esc(fromKey(p.since).toLocaleDateString('de-DE')):''}${p.reason?' · '+esc(p.reason):''}</div></div></div>`).join(''):''}`:'';
   return`<div class="sprog"><div class="bar"><i style="width:${den.length?Math.round(num/den.length*100):0}%"></i></div><b class="num">${num}/${den.length} erledigt</b></div>
-  <div class="stcs">${chips}</div>${autoNote}${hints?`<div class="shint">${hints}</div>`:''}${remHTML}${list}${pausedHTML}
+  ${list}${pausedHTML}
+  <div class="sgrp">Tagesstatus</div><div class="stcs">${chips}</div>${autoNote}${hints?`<div class="shint">${hints}</div>`:''}${remHTML}
   <div class="tiny muted" style="margin-top:10px">Stand ${esc(STACK.updated||'–')} · Quelle: Supplement-Routine (Happy 100) · privat gespeichert</div>`;
 }
 
@@ -658,7 +662,7 @@ function render(){
    hab:`<section class="card"><h2>${ic('check',15)} Gewohnheiten</h2>${habHTML}</section>`
   };
   const L={
-   start:[[cards.hero,cards.focusStart,cards.termine],[cards.todos,cards.cd]],
+   start:[[cards.hero,cards.termine],[cards.todos,cards.cd]],
    body:[[cards.train,cards.gar],[cards.supp]],
    mind:[[cards.motd,cards.focusMind],[cards.hab]]
   }[tab];
