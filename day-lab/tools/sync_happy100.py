@@ -63,6 +63,7 @@ training = {
                   "min": t.get("duration_min")} for k, t in types.items()},
     "daily": tpl.get("daily", []),
     "phases": {p["id"]: p.get("name") for p in plan.get("phases", [])},
+    "rules": [{k: r.get(k) for k in ("id", "severity", "signal", "action")} for r in plan.get("rules", [])],
     "weeks": weeks, "days": days}
 
 # --- Hochladen
