@@ -85,6 +85,7 @@ main{max-width:1040px;margin:0 auto;padding:6px 16px 0;display:grid;gap:14px;gri
 .si .ck{margin-top:1px}.si .tx{flex:1;min-width:0}
 .si .sn{font-weight:800;overflow-wrap:anywhere}.si .sd{font-size:.8rem;color:var(--muted);font-weight:600}
 .si.done .sn{color:var(--muted);text-decoration:line-through}
+.si.nt .sn{font-weight:700;font-size:.92rem}.si.nt .sx{width:30px;text-align:center;flex:none;opacity:.8}
 .si.off{opacity:.65}.si .sx{width:26px;text-align:center;flex:none}
 .bdg{display:inline-block;margin-left:6px;border-radius:7px;padding:1px 6px;font-size:.68rem;font-weight:800;vertical-align:2px;text-decoration:none}
 .bdg.med{background:rgba(154,134,255,.22);color:#cfc5ff}.bdg.opt{border:1px solid var(--line);color:var(--muted)}
@@ -563,6 +564,8 @@ function stackView(k){
   return{A,vis,hid};
 }
 const isOn=(d,id)=>d?.ck?.[id]?.v===1;
+// check:false = nur Hinweis (kein Häkchen, nicht im Fortschritt, nicht in due)
+const isCk=i=>i.check!==false;
 function weekCount(id,k){
   const d=fromKey(k),mon=addDays(d,-((d.getDay()+6)%7));let n=0;
   for(let i=0;i<7;i++)if(isOn(S.supp[key(addDays(mon,i))],id))n++;
@@ -572,7 +575,8 @@ function suppTouch(k){
   const d=S.supp[k]=S.supp[k]||{};
   if(!d.st){const a=activeStatus(k);d.st={v:a.ids,t:1,a:1}}
   const{vis}=stackView(k);
-  d.due={v:vis.map(i=>i.id),o:vis.filter(i=>i.optional||i.frequency?.type==='weekly').map(i=>i.id),t:Date.now()};
+  const ckv=vis.filter(isCk);
+  d.due={v:ckv.map(i=>i.id),o:ckv.filter(i=>i.optional||i.frequency?.type==='weekly').map(i=>i.id),t:Date.now()};
   d.sv=STACK.updated||'';
   return d;
 }
@@ -613,8 +617,9 @@ function suppHTML(now){
   const rem=ids.flatMap(s=>arrOf(STACK.reminders?.[s]).map((t,i)=>({id:`r:${s}:${i}`,t,s})));
   const remHTML=rem.length?`<div class="sgrp">🔔 Hinweise</div>`+rem.map(r=>`<div class="si ${isOn(d,r.id)?'done':''}"><button class="ck ${isOn(d,r.id)?'on':''}" data-a="sck" data-id="${esc(r.id)}" aria-label="Erledigt">${ic('check',16,3.2)}</button><div class="tx"><div class="sn">${esc(r.t)}</div><div class="sd">${esc(smap[r.s]?.icon||'')} ${esc(smap[r.s]?.label||r.s)}</div></div></div>`).join(''):'';
   const slots=[...STACK.slots].sort((a,b)=>(a.order||0)-(b.order||0));
-  const den=vis.filter(i=>!i.optional&&i.frequency?.type!=='weekly'),num=den.filter(i=>isOn(d,i.id)).length;
+  const den=vis.filter(i=>isCk(i)&&!i.optional&&i.frequency?.type!=='weekly'),num=den.filter(i=>isOn(d,i.id)).length;
   const row=it=>{
+    if(!isCk(it))return`<div class="si nt"><span class="sx">💬</span><div class="tx"><div class="sn">${esc(it.name)}${it.optional?'<span class="bdg opt">optional</span>':''}</div><div class="sd">${esc(it.dose||'')}${it.note?' · '+esc(it.note):''}</div>${it.warning?`<div class="swarn">⚠️ ${esc(it.warning)}</div>`:''}</div></div>`;
     const on=isOn(d,it.id),f=it.frequency||{},open=suppInfo.has(it.id),med=it.kind==='medication';
     const extra=[];
     if(f.type==='weekly'&&f.target)extra.push(`<b class="wk">${weekCount(it.id,k)}/${esc(f.target)} diese Woche</b>`);
