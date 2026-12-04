@@ -85,6 +85,7 @@ main{max-width:1040px;margin:0 auto;padding:6px 16px 0;display:grid;gap:14px;gri
 .si .ck{margin-top:1px}.si .tx{flex:1;min-width:0}
 .si .sn{font-weight:800;overflow-wrap:anywhere}.si .sd{font-size:.8rem;color:var(--muted);font-weight:600}
 .si.done .sn{color:var(--muted);text-decoration:line-through}
+.si.nt .sn{font-weight:700;font-size:.92rem}.si.nt .sx{width:30px;text-align:center;flex:none;opacity:.8}
 .si.off{opacity:.65}.si .sx{width:26px;text-align:center;flex:none}
 .bdg{display:inline-block;margin-left:6px;border-radius:7px;padding:1px 6px;font-size:.68rem;font-weight:800;vertical-align:2px;text-decoration:none}
 .bdg.med{background:rgba(154,134,255,.22);color:#cfc5ff}.bdg.opt{border:1px solid var(--line);color:var(--muted)}
@@ -170,6 +171,27 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .cdr:first-of-type{border-top:0}
 .cde{font-size:1.4rem}.cdt{flex:1;min-width:0}.cdt b{display:block;overflow-wrap:anywhere}.cdt small{color:var(--muted);font-weight:700;font-size:.78rem}
 .cdd{font-weight:800;font-size:.85rem;color:var(--muted);white-space:nowrap}.cdd.hot{color:var(--g1)}
+.ci{margin-top:10px}.cil{font-weight:800;font-size:.86rem;margin-bottom:5px}
+.scale{display:flex;gap:6px}.scale .stc{flex:1;padding:8px 0;font-size:.9rem}
+.cie{display:flex;justify-content:space-between;margin-top:3px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.jsel{width:100%;min-width:0;background:var(--card2);color:var(--ink);border:2px solid transparent;border-radius:12px;padding:10px 6px;font:inherit;font-size:.84rem}
+.amp{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;margin-bottom:10px;background:var(--card2);border-left:4px solid var(--line)}
+.amp .ai{flex:none;font-weight:900;line-height:1.3}
+.amp.ok{border-left-color:var(--ok)}.amp.ok .ai{color:var(--ok)}
+.amp.warn{border-left-color:var(--g1);background:rgba(255,210,63,.1)}.amp.warn .ai{color:var(--g1)}
+.amp.na .ai{color:var(--muted)}
+.lg{display:flex;gap:16px;font-size:.8rem;font-weight:800;margin:0 0 6px}.lg i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.chart{position:relative}.chart svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.chart svg text{font:700 11px ui-rounded,-apple-system,sans-serif}
+.tip{position:absolute;top:0;pointer-events:none;background:#0b0e22;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:.76rem;font-weight:700;white-space:nowrap;display:none;z-index:2;line-height:1.35}
+.cmpb{border-top:1px solid var(--line);padding:10px 0}.cmpb:first-of-type{border-top:0}
+.cmpt{font-weight:800;margin-bottom:4px}
+.cmpg{display:grid;grid-template-columns:1fr 84px 84px;gap:3px 8px;font-size:.84rem;align-items:center}
+.cmpg .h{font-size:.7rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;text-align:right;white-space:nowrap}
+.cmpg .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:800}.cmpg .d{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:800}
+.dtab{width:100%;border-collapse:collapse;font-size:.8rem;font-variant-numeric:tabular-nums}.dtab th,.dtab td{padding:4px 3px;text-align:right;border-top:1px solid var(--line)}.dtab th:first-child,.dtab td:first-child{text-align:left}
+details summary{cursor:pointer;color:var(--muted);font-weight:800;font-size:.82rem;margin-top:10px}
 </style>
 </head>
 <body>
@@ -208,7 +230,8 @@ const IC={
  x:'<path d="m6 6 12 12M18 6 6 18"/>',
  heart:'<path d="M12 20s-8-4.8-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.2 12 20 12 20z"/>',
  sparkle:'<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
- list:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>'
+ list:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>',
+ chart:'<path d="M3 20h18"/><path d="M6 16v-4M11 16V6M16 16v-7M21 16v-3"/>'
 };
 const ic=(n,s=20,sw=2)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
 $('#logo').innerHTML=ic('cal',20,2.4);$('#gear').innerHTML=ic('gear',22);
@@ -342,14 +365,20 @@ async function garmin(table,since){
   const r=await fetch(`${CFG.url}/rest/v1/rpc/garmin_read`,{method:'POST',headers:{apikey:CFG.key,'Content-Type':'application/json'},body:JSON.stringify({p_code:CFG.g,p_table:table,p_since:since})});
   if(!r.ok)throw new Error('garmin '+r.status);return r.json();
 }
+const gDay=x=>String(x?.date||x?.day||'').slice(0,10);
 async function loadGarmin(){
   if(!CFG.g)return;
-  if(GAR&&Date.now()-GAR.at<20*60e3)return;
+  if(GAR&&GAR.v===2&&Date.now()-GAR.at<20*60e3)return;
   try{
-    const since=key(addDays(new Date(),-4));
-    const [sl,hr,dy]=await Promise.all([garmin('sleep',since),garmin('hrv',since),garmin('daily',since)]);
-    const last=a=>Array.isArray(a)&&a.length?a.slice().sort((x,y)=>String(x.date||x.day||'').localeCompare(String(y.date||y.day||''))).pop():null;
-    GAR={at:Date.now(),sleep:last(sl),hrv:last(hr),daily:last(dy)};jset(LSGAR,GAR);garErr='';rerender();
+    // Schlaf + HRV ~95 Tage (Trainingsampel braucht 7-Tage-Mittel, Analyse bis 90 Tage), Tageswerte nur aktuell
+    const since=key(addDays(new Date(),-4)),long=key(addDays(new Date(),-95));
+    const [sl,hr,dy]=await Promise.all([garmin('sleep',long),garmin('hrv',long),garmin('daily',since)]);
+    const srt=a=>Array.isArray(a)?a.filter(x=>x&&gDay(x)).sort((x,y)=>gDay(x).localeCompare(gDay(y))):[];
+    const S1=srt(sl),H1=srt(hr),D1=srt(dy),num=v=>v!=null&&v!==''&&Number.isFinite(+v);
+    GAR={v:2,at:Date.now(),sleep:S1.at(-1)||null,hrv:H1.at(-1)||null,daily:D1.at(-1)||null,
+      hs:H1.filter(x=>num(x.last_night_avg)).map(x=>[gDay(x),+x.last_night_avg]),
+      ss:S1.filter(x=>num(x.score)).map(x=>[gDay(x),+x.score])};
+    jset(LSGAR,GAR);garErr='';rerender();
   }catch(e){garErr=/403|401|400/.test(e.message)?'Code prüfen':'nicht erreichbar';rerender()}
 }
 
@@ -535,6 +564,8 @@ function stackView(k){
   return{A,vis,hid};
 }
 const isOn=(d,id)=>d?.ck?.[id]?.v===1;
+// check:false = nur Hinweis (kein Häkchen, nicht im Fortschritt, nicht in due)
+const isCk=i=>i.check!==false;
 function weekCount(id,k){
   const d=fromKey(k),mon=addDays(d,-((d.getDay()+6)%7));let n=0;
   for(let i=0;i<7;i++)if(isOn(S.supp[key(addDays(mon,i))],id))n++;
@@ -544,7 +575,8 @@ function suppTouch(k){
   const d=S.supp[k]=S.supp[k]||{};
   if(!d.st){const a=activeStatus(k);d.st={v:a.ids,t:1,a:1}}
   const{vis}=stackView(k);
-  d.due={v:vis.map(i=>i.id),o:vis.filter(i=>i.optional||i.frequency?.type==='weekly').map(i=>i.id),t:Date.now()};
+  const ckv=vis.filter(isCk);
+  d.due={v:ckv.map(i=>i.id),o:ckv.filter(i=>i.optional||i.frequency?.type==='weekly').map(i=>i.id),t:Date.now()};
   d.sv=STACK.updated||'';
   return d;
 }
@@ -585,8 +617,9 @@ function suppHTML(now){
   const rem=ids.flatMap(s=>arrOf(STACK.reminders?.[s]).map((t,i)=>({id:`r:${s}:${i}`,t,s})));
   const remHTML=rem.length?`<div class="sgrp">🔔 Hinweise</div>`+rem.map(r=>`<div class="si ${isOn(d,r.id)?'done':''}"><button class="ck ${isOn(d,r.id)?'on':''}" data-a="sck" data-id="${esc(r.id)}" aria-label="Erledigt">${ic('check',16,3.2)}</button><div class="tx"><div class="sn">${esc(r.t)}</div><div class="sd">${esc(smap[r.s]?.icon||'')} ${esc(smap[r.s]?.label||r.s)}</div></div></div>`).join(''):'';
   const slots=[...STACK.slots].sort((a,b)=>(a.order||0)-(b.order||0));
-  const den=vis.filter(i=>!i.optional&&i.frequency?.type!=='weekly'),num=den.filter(i=>isOn(d,i.id)).length;
+  const den=vis.filter(i=>isCk(i)&&!i.optional&&i.frequency?.type!=='weekly'),num=den.filter(i=>isOn(d,i.id)).length;
   const row=it=>{
+    if(!isCk(it))return`<div class="si nt"><span class="sx">💬</span><div class="tx"><div class="sn">${esc(it.name)}${it.optional?'<span class="bdg opt">optional</span>':''}</div><div class="sd">${esc(it.dose||'')}${it.note?' · '+esc(it.note):''}</div>${it.warning?`<div class="swarn">⚠️ ${esc(it.warning)}</div>`:''}</div></div>`;
     const on=isOn(d,it.id),f=it.frequency||{},open=suppInfo.has(it.id),med=it.kind==='medication';
     const extra=[];
     if(f.type==='weekly'&&f.target)extra.push(`<b class="wk">${weekCount(it.id,k)}/${esc(f.target)} diese Woche</b>`);
@@ -602,6 +635,125 @@ function suppHTML(now){
   <div class="tiny muted" style="margin-top:10px">Stand ${esc(STACK.updated||'–')} · Quelle: Supplement-Routine (Happy 100) · privat gespeichert</div>`;
 }
 
+/* ---------- Trainingsampel (Regel "hrv" aus trainingsplan-2027) ---------- */
+function hrvLight(k){
+  const hs=arrOf(GAR?.hs),t=hs.find(x=>x[0]===k),lo=key(addDays(fromKey(k),-7));
+  const prev=hs.filter(x=>x[0]>=lo&&x[0]<k).map(x=>x[1]);
+  if(!t)return{c:'na',txt:'HRV von letzter Nacht ist noch nicht synchronisiert.'};
+  if(prev.length<4)return{c:'na',txt:`Zu wenig HRV-Werte der letzten 7 Tage (${prev.length} von mind. 4).`};
+  const m=prev.reduce((a,b)=>a+b,0)/prev.length,dev=(t[1]-m)/m;
+  return{c:dev<-0.15?'warn':'ok',v:t[1],m,dev};
+}
+function ampelHTML(now){
+  if(!CFG.g)return'';
+  const k=key(now),h=hrvLight(k),hasQ=tMain(k).includes('Q'),qn=esc(tType('Q').n||'Qualitätseinheit');
+  const rule=arrOf(TRS?.rules).find(r=>r&&r.id==='hrv');
+  if(!GAR&&!garErr)return'';
+  if(h.c==='na')return`<div class="amp na"><span class="ai">●</span><div><b>Trainingsampel: noch keine Bewertung</b><div class="tiny muted">${h.txt}</div></div></div>`;
+  const pct=Math.round(h.dev*100),cmp=`HRV ${Math.round(h.v)} ms · ${pct>0?'+':''}${pct} % zum 7-Tage-Mittel (${Math.round(h.m)} ms)`;
+  if(h.c==='ok')return`<div class="amp ok"><span class="ai">${ic('check',18,2.8)}</span><div><b>Grün · ${hasQ?qn+' wie geplant':'Training wie geplant'}</b><div class="tiny muted">${cmp}</div></div></div>`;
+  return`<div class="amp warn"><span class="ai">▲</span><div><b>Gelb · ${hasQ?qn+' heute anpassen':'heute keine harte Einheit'}</b><div class="tiny muted">${cmp}${rule?.signal?' · Regel: '+esc(rule.signal):''}</div>${rule?.action?`<div class="small" style="margin-top:4px;font-weight:700">${esc(rule.action)}</div>`:''}</div></div>`;
+}
+
+/* ---------- Abend-Check-in ---------- */
+const ciN=v=>{v=Number(v);return Number.isFinite(v)&&v>=1&&v<=5?Math.round(v):null};
+const FA_L={y:'Ja',p:'Teils',n:'Nein'};
+const ciTxt=e=>[FA_L[e.fa]?'Fokus '+FA_L[e.fa].toLowerCase():'',ciN(e.en)?'Energie '+ciN(e.en):'',ciN(e.mo)?'Stimmung '+ciN(e.mo):''].filter(Boolean).join(' · ');
+function checkinHTML(fj,focusOk){
+  const row=(f,lab,lo,hi)=>{const cur=ciN(fj[f]);return`<div class="ci"><div class="cil">${lab}</div><div class="scale">${[1,2,3,4,5].map(n=>`<button class="stc ${cur===n?'on':''}" data-a="ci" data-f="${f}" data-v="${n}" aria-pressed="${cur===n}" aria-label="${lab} ${n} von 5">${n}</button>`).join('')}</div><div class="tiny muted cie"><span>${lo}</span><span>${hi}</span></div></div>`};
+  const fa=focusOk?`<div class="ci"><div class="cil">Fokus erreicht?</div><div class="scale">${Object.entries(FA_L).map(([v,l])=>`<button class="stc ${fj.fa===v?'on':''}" data-a="ci" data-f="fa" data-v="${v}" aria-pressed="${fj.fa===v}">${l}</button>`).join('')}</div></div>`:'';
+  return`<div class="sgrp" style="margin-top:16px">Abend-Check-in · 1 Minute</div>${fa}${row('en','Energie','leer','voll')}${row('mo','Stimmung','mies','super')}
+  <input id="noteIn" type="text" value="${esc(fj.n||'')}" placeholder="Rückblick am Abend (optional) …" maxlength="300" enterkeyhint="done" style="margin-top:12px">`;
+}
+
+/* ---------- Analyse: Zusammenhänge ---------- */
+const SER=[{f:'en',n:'Energie',c:'#c98a00'},{f:'mo',n:'Stimmung',c:'#9a86ff'}];
+const MIN_N=5,FULL_N=42;
+function stackRate(k){
+  const d=S.supp?.[k];if(!d||!d.due)return null;
+  const o=new Set(arrOf(d.due.o)),ids=arrOf(d.due.v).filter(id=>!o.has(id));
+  if(!ids.length)return null;
+  return ids.filter(id=>d.ck?.[id]?.v===1).length/ids.length;
+}
+function dayRows(n){
+  const now=new Date(),hs=new Map(arrOf(GAR?.hs)),ss=new Map(arrOf(GAR?.ss));
+  return Array.from({length:n},(_,i)=>{const k=key(addDays(now,i-n+1)),f=S.fj[k]||{};
+    return{k,en:ciN(f.en),mo:ciN(f.mo),fa:FA_L[f.fa]?f.fa:null,sl:ss.get(k)??null,hrv:hs.get(k)??null,
+      tr:TRS?.days?.[k]?tMain(k).some(id=>['strength','run'].includes(tType(id).c)):null,st:stackRate(k)}});
+}
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const f1=v=>v==null?'–':v.toFixed(1).replace('.',',');
+const dLbl=k=>{const d=fromKey(k);return`${WDS[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}.`};
+function trendSVG(R){
+  const W=600,H=200,pl=22,pr=74,pt=12,pb=26,n=R.length,sx=(W-pl-pr)/(n-1);
+  const x=i=>pl+i*sx,y=v=>pt+(5-v)*(H-pt-pb)/4;
+  let g='';
+  for(let v=1;v<=5;v++)g+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)" stroke-width="1"/><text x="${pl-8}" y="${y(v)+4}" text-anchor="end" style="fill:var(--muted)">${v}</text>`;
+  [0,Math.floor((n-1)/2),n-1].forEach(i=>g+=`<text x="${x(i)}" y="${H-6}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}" style="fill:var(--muted)">${dLbl(R[i].k)}</text>`);
+  const ends=[];
+  SER.forEach(s=>{
+    let d='',open=false,last=null;
+    R.forEach((r,i)=>{const v=r[s.f];if(v==null){open=false;return}d+=`${open?'L':'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;open=true;last=[i,v]});
+    g+=`<path d="${d}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    R.forEach((r,i)=>{const v=r[s.f];if(v!=null)g+=`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${s.c}" style="stroke:var(--card)" stroke-width="2"/>`});
+    if(last)ends.push({s,yy:y(last[1]),v:last[1]});
+  });
+  if(ends.length===2&&Math.abs(ends[0].yy-ends[1].yy)<14){const m=(ends[0].yy+ends[1].yy)/2,up=ends[0].v>=ends[1].v?0:1;ends[up].yy=m-8;ends[1-up].yy=m+8}
+  ends.forEach(e=>g+=`<text x="${W-pr+8}" y="${e.yy+4}" style="fill:var(--ink)">${e.s.n}</text>`);
+  g+=`<line id="xh" x1="0" x2="0" y1="${pt}" y2="${H-pb}" style="stroke:var(--muted);display:none" stroke-width="1"/>`;
+  return`<div class="chart" id="trend" data-n="${n}" data-pl="${pl}" data-sx="${sx}" data-w="${W}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Energie und Stimmung, letzte ${n} Tage">${g}</svg><div class="tip" id="tip"></div></div>`;
+}
+function bindTrend(R){
+  const el=$('#trend');if(!el)return;const tip=$('#tip'),xh=el.querySelector('#xh'),n=+el.dataset.n,pl=+el.dataset.pl,sx=+el.dataset.sx,W=+el.dataset.w;
+  const move=ev=>{const b=el.getBoundingClientRect(),px=(ev.clientX-b.left)*W/b.width,i=Math.max(0,Math.min(n-1,Math.round((px-pl)/sx))),r=R[i],xx=pl+i*sx;
+    xh.setAttribute('x1',xx);xh.setAttribute('x2',xx);xh.style.display='';
+    tip.innerHTML=`<div>${dLbl(r.k)}</div>${SER.map(s=>`<div><span style="color:${s.c}">●</span> ${s.n} ${r[s.f]??'–'}</div>`).join('')}<div class="muted">Schlaf ${r.sl??'–'} · HRV ${r.hrv!=null?Math.round(r.hrv):'–'}</div>`;
+    tip.style.display='block';const left=xx*b.width/W,tw=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(b.width-tw,left-tw/2))+'px'};
+  el.addEventListener('pointermove',move);el.addEventListener('pointerdown',move);
+  el.addEventListener('pointerleave',()=>{tip.style.display='none';xh.style.display='none'});
+}
+function analyseCards(){
+  const R90=dayRows(90),R30=R90.slice(-30),ci=R90.filter(r=>r.en!=null||r.mo!=null),N=ci.length;
+  const pct=Math.min(100,Math.round(N/FULL_N*100));
+  const base=`<div class="sprog"><div class="bar"><i style="width:${pct}%"></i></div><b class="num">${N}/${FULL_N}</b></div>
+   <div class="tiny muted" style="margin-top:6px">${N<FULL_N?`Check-ins der letzten 90 Tage. Belastbar wird es nach etwa 6 Wochen (${FULL_N} Check-ins) – bis dahin sind die Werte Tendenzen.`:'Genug Daten für belastbare Tendenzen.'} Zusammenhang heißt nicht Ursache.</div>`;
+  const legend=`<div class="lg">${SER.map(s=>`<span><i style="background:${s.c}"></i>${s.n}</span>`).join('')}</div>`;
+  const has30=R30.some(r=>r.en!=null||r.mo!=null);
+  const table=`<details><summary>Als Tabelle</summary><table class="dtab"><tr><th>Tag</th><th>Energie</th><th>Stimmung</th><th>Fokus</th><th>Schlaf</th><th>HRV</th></tr>${R30.slice().reverse().filter(r=>r.en!=null||r.mo!=null||r.fa).map(r=>`<tr><td>${dLbl(r.k)}</td><td>${r.en??'–'}</td><td>${r.mo??'–'}</td><td>${r.fa?FA_L[r.fa]:'–'}</td><td>${r.sl??'–'}</td><td>${r.hrv!=null?Math.round(r.hrv):'–'}</td></tr>`).join('')}</table></details>`;
+  const trend=has30?legend+trendSVG(R30)+table:'<div class="empty">Noch keine Check-ins. Trage abends im Reiter Mind Energie und Stimmung ein.</div>';
+  // Fokus-Trefferquote (30 Tage)
+  const fa=R30.filter(r=>r.fa),cnt=v=>fa.filter(r=>r.fa===v).length;
+  const faHTML=fa.length?`<div class="stats" style="grid-template-columns:repeat(3,1fr)">${Object.entries(FA_L).map(([v,l])=>`<div class="stat"><div class="l">${l}</div><div class="v num">${Math.round(cnt(v)/fa.length*100)}<small>%</small></div><div class="tiny muted">${cnt(v)} Tag${cnt(v)===1?'':'e'}</div></div>`).join('')}</div><div class="tiny muted" style="margin-top:8px">${fa.length} bewertete Tage in den letzten 30 Tagen.</div>`
+    :'<div class="empty">Noch keine Bewertung. Setze morgens deinen Fokus und hake abends „Fokus erreicht?“ ab.</div>';
+  // Vergleiche
+  const hv=ci.map(r=>r.hrv).filter(v=>v!=null).sort((a,b)=>a-b),med=hv.length?hv[Math.floor(hv.length/2)]:null;
+  const F=[
+    {t:'Schlaf-Score',a:'≥ 70',b:'< 70',fn:r=>r.sl==null?null:r.sl>=70},
+    {t:'HRV letzte Nacht',a:med!=null?`≥ ${Math.round(med)} ms (Median)`:'über Median',b:'darunter',fn:r=>r.hrv==null||med==null?null:r.hrv>=med},
+    {t:'Trainingstag',a:'Kraft oder Lauf',b:'frei / Erholung',fn:r=>r.tr},
+    {t:'Supplement-Stack',a:'≥ 80 % erledigt',b:'weniger',fn:r=>r.st==null?null:r.st>=0.8}
+  ];
+  const cmpHTML=F.map(f=>{
+    const A=ci.filter(r=>f.fn(r)===true),B=ci.filter(r=>f.fn(r)===false);
+    const m=(G,s)=>{const v=G.map(r=>r[s]).filter(x=>x!=null);return v.length>=MIN_N?mean(v):null};
+    const ok=A.length>=MIN_N&&B.length>=MIN_N;
+    if(!ok)return`<div class="cmpb"><div class="cmpt">${f.t}</div><div class="tiny muted">Noch zu wenig Tage je Gruppe (${A.length} / ${B.length}, je mind. ${MIN_N}).</div></div>`;
+    const cell=(G,s)=>`<div class="v">${f1(m(G,s.f))}</div>`;
+    const diff=s=>{const a=m(A,s.f),b=m(B,s.f);if(a==null||b==null)return'<div class="d">–</div>';const d=Math.round((a-b)*10)/10;return`<div class="d">${d>0?'+':d<0?'−':'±'}${f1(Math.abs(d))}</div>`};
+    return`<div class="cmpb"><div class="cmpt">${f.t}</div><div class="cmpg">
+      <div></div>${SER.map(s=>`<div class="h"><span style="color:${s.c}">●</span> ${s.n}</div>`).join('')}
+      <div>${esc(f.a)} <span class="muted tiny">n ${A.length}</span></div>${SER.map(s=>cell(A,s)).join('')}
+      <div>${esc(f.b)} <span class="muted tiny">n ${B.length}</span></div>${SER.map(s=>cell(B,s)).join('')}
+      <div class="muted small">Unterschied</div>${SER.map(diff).join('')}</div></div>`}).join('');
+  const garNote=CFG.g?'':'<div class="tiny muted" style="margin-bottom:8px">Ohne Garmin-Lesecode fehlen Schlaf und HRV.</div>';
+  return{R30,cards:{
+    base:`<section class="card"><h2>${ic('chart',15)} Datenbasis</h2>${base}</section>`,
+    trend:`<section class="card"><h2>${ic('chart',15)} Energie &amp; Stimmung · 30 Tage</h2>${trend}</section>`,
+    fa:`<section class="card"><h2>${ic('star',15)} Fokus-Trefferquote · 30 Tage</h2>${faHTML}</section>`,
+    cmp:`<section class="card"><h2>${ic('sparkle',15)} Zusammenhänge · 90 Tage</h2>${garNote}<div class="tiny muted" style="margin-bottom:6px">Durchschnitt (1–5) an Tagen mit vs. ohne Faktor.</div>${cmpHTML}</section>`
+  }};
+}
+
 function render(){
   const now=new Date(),tk=key(now),tm=key(addDays(now,1));
   const st=S.set,hour=now.getHours();
@@ -610,7 +762,7 @@ function render(){
   const focusLine=focusOk?`<div class="set" data-a="focus"><span class="star">${ic('star',22)}</span><span>${esc(fj.t)}</span></div>`:`<input id="focusIn" type="text" placeholder="Was ist heute das EINE Wichtige?" maxlength="120" enterkeyhint="done">`;
   const yk=Object.keys(S.fj).filter(k=>k<tk&&S.fj[k].t).sort().pop();
   const focusStart=focusLine;
-  const focusMind=focusLine+(focusOk?`<input id="noteIn" type="text" value="${esc(fj.n||'')}" placeholder="Rückblick am Abend (optional) …" maxlength="300" enterkeyhint="done" style="margin-top:10px">`:(yk?`<div class="tiny muted" style="margin-top:8px">Zuletzt (${fromKey(yk).getDate()}.${fromKey(yk).getMonth()+1}.): ${esc(S.fj[yk].t)}</div>`:''));
+  const focusMind=focusLine+(!focusOk&&yk?`<div class="tiny muted" style="margin-top:8px">Zuletzt (${fromKey(yk).getDate()}.${fromKey(yk).getMonth()+1}.): ${esc(S.fj[yk].t)}</div>`:'')+checkinHTML(fj,focusOk);
   const tdays=eventsOn(tk),tmr=eventsOn(tm);
   const nextRows=[2,3,4,5].map(i=>{const d=addDays(now,i),k=key(d),l=eventsOn(k);
     const chips=l.length?l.map(e=>`<span class="chip">${e.r.allDay?'':`<b class="num">${hm(e.r.s)}</b>`}${esc(e.t)}</span>`).join(''):'<span class="muted small">–</span>';
@@ -655,19 +807,22 @@ function render(){
     <section class="card"><h2>${ic('cal2',15)} Nächste Tage</h2>${nextRows}${calStamp()}</section>`,
    todos:`<section class="card"><h2>${ic('list',15)} Todos${nTodo?`<span class="sp"><span class="badge">${nTodo} heute</span></span>`:''}</h2>${todoHTML}</section>`,
    cd:`<section class="card"><h2>${ic('star',15)} Countdowns & Geburtstage<span class="sp"><a href="#" data-a="cdsheet" style="color:var(--g1);text-decoration:none">Verwalten ›</a></span></h2>${cdHTML(now)}</section>`,
-   train:`<section class="card"><h2>${ic('heart',15)} Training heute</h2>${trainHTML}${weekHTML}</section>`,
+   train:`<section class="card"><h2>${ic('heart',15)} Training heute</h2>${ampelHTML(now)}${trainHTML}${weekHTML}</section>`,
    gar:`<section class="card"><h2>${ic('heart',15)} Körper-Status · Garmin</h2>${garHTML}</section>`,
    motd:`<section class="card hero"><h2 style="color:rgba(255,255,255,.8)">${ic('sparkle',15)} Message of the Day</h2><div class="motd" style="margin-top:0;font-size:1.2rem">${esc(motd(now))}<small>✦ von Claude</small></div></section>`,
-   focusMind:`<section class="card focus"><h2>${ic('star',15)} Fokus des Tages<span class="sp"><a href="#" data-a="journal" style="color:var(--g1);text-decoration:none">Journal ›</a></span></h2>${focusMind}</section>`,
+   focusMind:`<section class="card focus"><h2>${ic('star',15)} Fokus &amp; Check-in<span class="sp"><a href="#" data-a="journal" style="color:var(--g1);text-decoration:none">Journal ›</a></span></h2>${focusMind}</section>`,
    hab:`<section class="card"><h2>${ic('check',15)} Gewohnheiten</h2>${habHTML}</section>`
   };
+  const AN=tab==='analyse'?analyseCards():null;
   const L={
+   analyse:AN&&[[AN.cards.base,AN.cards.trend,AN.cards.fa],[AN.cards.cmp]],
    start:[[cards.hero,cards.termine],[cards.todos,cards.cd]],
    body:[[cards.train,cards.gar],[cards.supp]],
    mind:[[cards.motd,cards.focusMind],[cards.hab]]
   }[tab];
   $('#view').innerHTML=L.map(c=>`<div class="col">${c.join('')}</div>`).join('');
-  $('#nav').innerHTML=[['start','Start','cal'],['body','Körper','heart'],['mind','Mind','sparkle']].map(([t,l,i])=>`<a href="#" data-a="tab" data-t="${t}" class="${tab===t?'on':''}" aria-current="${tab===t}">${ic(i,22)}<span>${l}</span></a>`).join('');
+  if(AN)bindTrend(AN.R30);
+  $('#nav').innerHTML=[['start','Start','cal'],['body','Körper','heart'],['mind','Mind','sparkle'],['analyse','Analyse','chart']].map(([t,l,i])=>`<a href="#" data-a="tab" data-t="${t}" class="${tab===t?'on':''}" aria-current="${tab===t}">${ic(i,22)}<span>${l}</span></a>`).join('');
   pill();
 }
 
@@ -681,18 +836,27 @@ function addTodo(){
   S.todos.push({id:uid(),t:v,due:newDue||'',done:false,star:0,c:Date.now(),u:Date.now()});
   newDue='';save();render();$('#todoIn')?.focus();
 }
-function saveFocus(v){v=(v||'').trim();if(!v)return;const k=key(new Date());S.fj[k]={t:v,n:S.fj[k]?.n||'',u:Date.now()};save();render()}
-function saveNote(v){v=(v||'').trim();const k=key(new Date()),c=S.fj[k];if(!c||(c.n||'')===v)return;S.fj[k]={...c,n:v,u:Date.now()};save()}
+function saveFocus(v){v=(v||'').trim();if(!v)return;const k=key(new Date());S.fj[k]={...(S.fj[k]||{}),t:v,n:S.fj[k]?.n||'',u:Date.now()};save();render()}
+function saveNote(v){v=(v||'').trim();const k=key(new Date()),c=S.fj[k];if((c?.n||'')===v)return;S.fj[k]={t:'',...(c||{}),n:v,u:Date.now()};save()}
+function setCheckin(f,v){
+  if(!['fa','en','mo'].includes(f))return;
+  if(f==='fa'){if(!FA_L[v])return}else{v=ciN(v);if(v==null)return}
+  const k=key(new Date()),c={t:'',n:'',...(S.fj[k]||{})};
+  if(c[f]===v)delete c[f];else c[f]=v;
+  c.u=Date.now();S.fj[k]=c;save();render();
+}
 function journal(){
-  const ks=Object.keys(S.fj).filter(k=>S.fj[k].t||S.fj[k].n).sort().reverse();
-  openSheet(`<h2 style="margin:0 0 4px">Journal</h2><div class="muted small" style="margin-bottom:12px">Dein Fokus und Rückblick pro Tag – gespeichert in der Datenbank.</div>`
-   +(ks.length?ks.map(k=>{const d=fromKey(k),e=S.fj[k];return`<div class="td" style="align-items:flex-start;cursor:pointer" data-a="editJ" data-d="${k}"><div style="width:62px;flex:none;font-weight:900;line-height:1.1">${WDS[d.getDay()]}<small class="muted" style="display:block;font-size:.72rem">${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}</small></div><div style="min-width:0;flex:1"><div style="font-weight:800;overflow-wrap:anywhere">${esc(e.t||'–')}</div>${e.n?`<div class="muted small" style="overflow-wrap:anywhere">${esc(e.n)}</div>`:''}</div></div>`}).join(''):'<div class="empty">Noch keine Einträge. Setze oben deinen Fokus des Tages.</div>')
+  const ks=Object.keys(S.fj).filter(k=>S.fj[k].t||S.fj[k].n||ciTxt(S.fj[k])).sort().reverse();
+  openSheet(`<h2 style="margin:0 0 4px">Journal</h2><div class="muted small" style="margin-bottom:12px">Dein Fokus, Check-in und Rückblick pro Tag – gespeichert in der Datenbank.</div>`
+   +(ks.length?ks.map(k=>{const d=fromKey(k),e=S.fj[k];return`<div class="td" style="align-items:flex-start;cursor:pointer" data-a="editJ" data-d="${k}"><div style="width:62px;flex:none;font-weight:900;line-height:1.1">${WDS[d.getDay()]}<small class="muted" style="display:block;font-size:.72rem">${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}</small></div><div style="min-width:0;flex:1"><div style="font-weight:800;overflow-wrap:anywhere">${esc(e.t||'–')}</div>${ciTxt(e)?`<div class="tiny" style="color:var(--g1);font-weight:800">${ciTxt(e)}</div>`:''}${e.n?`<div class="muted small" style="overflow-wrap:anywhere">${esc(e.n)}</div>`:''}</div></div>`}).join(''):'<div class="empty">Noch keine Einträge. Setze oben deinen Fokus des Tages.</div>')
    +`<div style="height:12px"></div><button class="btn wide" data-a="closeSheet">Schließen</button>`);
 }
+const jSel=(id,cur,opts)=>`<select id="${id}" class="jsel">${opts.map(([v,l])=>`<option value="${v}"${String(cur??'')===String(v)?' selected':''}>${l}</option>`).join('')}</select>`;
 function editJ(d){
   const e=S.fj[d]||{},x=fromKey(d);
   openSheet(`<h2 style="margin:0 0 12px">${WD[x.getDay()]}, ${x.getDate()}.${x.getMonth()+1}.${x.getFullYear()}</h2>
   <div class="field"><label>Fokus des Tages</label><input id="jT" type="text" value="${esc(e.t||'')}" maxlength="120"></div>
+  <div class="field"><label>Abend-Check-in</label><div class="three">${jSel('jFa',e.fa,[['','Fokus –'],...Object.entries(FA_L).map(([v,l])=>[v,'Fokus: '+l.toLowerCase()])])}${jSel('jEn',ciN(e.en),[['','Energie –'],...[1,2,3,4,5].map(n=>[n,'Energie '+n])])}${jSel('jMo',ciN(e.mo),[['','Stimmung –'],...[1,2,3,4,5].map(n=>[n,'Stimmung '+n])])}</div></div>
   <div class="field"><label>Rückblick / Notiz</label><textarea id="jN" rows="4" maxlength="600" style="width:100%;background:var(--card2);border:2px solid transparent;border-radius:14px;padding:11px 13px;color:var(--ink);font:inherit">${esc(e.n||'')}</textarea></div>
   <div class="two"><button class="btn" data-a="journalBack">Journal</button><button class="btn primary" data-a="saveJ" data-d="${d}">Speichern</button></div>`);
 }
@@ -763,7 +927,8 @@ document.addEventListener('click',e=>{
   else if(a==='delCd'){const c=S.cd.find(x=>x.id===id);if(c){c.del=true;c.u=Date.now();save();cdSheet();render()}}
   else if(a==='journal'){e.preventDefault();journal()}
   else if(a==='editJ')editJ(el.dataset.d);
-  else if(a==='saveJ'){const d=el.dataset.d,t=$('#jT').value.trim(),n=$('#jN').value.trim();if(t||n){S.fj[d]={t,n,u:Date.now()}}else if(S.fj[d])S.fj[d]={t:'',n:'',u:Date.now()};save();closeSheet();render()}
+  else if(a==='saveJ'){const d=el.dataset.d,o={t:$('#jT').value.trim(),n:$('#jN').value.trim(),u:Date.now()},fa=$('#jFa').value,en=ciN($('#jEn').value),mo=ciN($('#jMo').value);if(FA_L[fa])o.fa=fa;if(en)o.en=en;if(mo)o.mo=mo;if(o.t||o.n||o.fa||o.en||o.mo||S.fj[d])S.fj[d]=o;save();closeSheet();render()}
+  else if(a==='ci'){e.preventDefault();setCheckin(el.dataset.f,el.dataset.v)}
   else if(a==='journalBack'){e.preventDefault();journal()}
   else if(a==='settings'){e.preventDefault();settings()}
   else if(a==='closeSheet')closeSheet();
