@@ -213,6 +213,7 @@ details summary{cursor:pointer;color:var(--muted);font-weight:800;font-size:.82r
 'use strict';
 /* ---------- Konfiguration / Speicher ---------- */
 const DEF={url:'https://njipzdfnzpiremmbimty.supabase.co',key:'sb_publishable_Pp5YaHkVOPpYI9PnzMtHsQ_Wq8kMevf'};
+const APP_V='2026-12-12 (v9)';
 const LS='daylab.v1',LSCFG='daylab.cfg',LSCAL='daylab.cal',LSWX='daylab.wx',LSGAR='daylab.gar';
 const jget=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -697,7 +698,7 @@ function miniSVG(pts,color,unit){
 }
 function bodyCard(){
   if(!CFG.g)return`<div class="empty">Garmin-Lesecode fehlt. <a href="#" data-a="settings" style="color:var(--g1)">Einstellungen</a></div>`;
-  if(!GAR)return'<div class="empty">Lade Garmin-Daten …</div>';
+  if(!GAR)return garErr?`<div class="empty">Garmin ${esc(garErr)}. <a href="#" data-a="settings" style="color:var(--g1)">Einstellungen</a></div>`:'<div class="empty">Lade Garmin-Daten …</div>';
   const now=new Date(),lo=key(addDays(now,-90)),hs=arrOf(GAR.hs).filter(p=>p[0]>=lo),ss=arrOf(GAR.ss).filter(p=>p[0]>=lo),acs=new Set(arrOf(GAR.ac));
   if(!hs.length&&!ss.length)return'<div class="empty">Noch keine Schlaf-/HRV-Werte geladen. Oben rechts „synchron“ antippen zum Aktualisieren.</div>';
   const av=a=>a.length?Math.round(mean(a.map(p=>p[1]))):'–';
@@ -924,7 +925,8 @@ function settings(){
   <div class="field"><label>Gewohnheiten (je Zeile: Emoji Name)</label><textarea id="sH" rows="5" style="width:100%;background:var(--card2);border:2px solid transparent;border-radius:14px;padding:11px 13px;color:var(--ink);font:inherit">${esc(S.habits.filter(h=>!h.del).map(h=>`${h.e||''} ${h.n}`.trim()).join('\n'))}</textarea></div>
   <div class="field"><label>Sync (Gerät verbinden)</label><input id="sL" type="text" placeholder="Geräte-Link hier einfügen" value=""></div>
   ${link?`<button class="btn wide" data-a="copyLink" style="margin-bottom:10px">Geräte-Link kopieren</button>`:''}
-  <button class="btn primary wide" data-a="saveSettings">Speichern</button>`);
+  <button class="btn primary wide" data-a="saveSettings">Speichern</button>
+  <div class="tiny muted" style="margin-top:12px">App-Stand ${APP_V} · Garmin: ${!CFG.g?'kein Lesecode auf diesem Gerät':garErr?esc(garErr):GAR?`${Math.max(arrOf(GAR.hs).length,arrOf(GAR.ss).length)} Nächte geladen, zuletzt ${esc(arrOf(GAR.hs).at(-1)?.[0]||'–')}`:'wird geladen …'}</div>`);
 }
 function saveSettings(){
   const f=id=>$(id).value.trim();
