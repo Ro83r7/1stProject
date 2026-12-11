@@ -365,19 +365,22 @@ async function garmin(table,since){
   const r=await fetch(`${CFG.url}/rest/v1/rpc/garmin_read`,{method:'POST',headers:{apikey:CFG.key,'Content-Type':'application/json'},body:JSON.stringify({p_code:CFG.g,p_table:table,p_since:since})});
   if(!r.ok)throw new Error('garmin '+r.status);return r.json();
 }
+const TRAIN_T=/run|cycl|bik|swim|strength|cardio|hiit|row|elliptical/i;
 const gDay=x=>String(x?.date||x?.day||'').slice(0,10);
 async function loadGarmin(){
   if(!CFG.g)return;
-  if(GAR&&GAR.v===2&&Date.now()-GAR.at<20*60e3)return;
+  if(GAR&&GAR.v===3&&Date.now()-GAR.at<20*60e3)return;
   try{
     // Schlaf + HRV ~95 Tage (Trainingsampel braucht 7-Tage-Mittel, Analyse bis 90 Tage), Tageswerte nur aktuell
     const since=key(addDays(new Date(),-4)),long=key(addDays(new Date(),-95));
-    const [sl,hr,dy]=await Promise.all([garmin('sleep',long),garmin('hrv',long),garmin('daily',since)]);
+    const [sl,hr,dy,ac]=await Promise.all([garmin('sleep',long),garmin('hrv',long),garmin('daily',since),garmin('activities',long).catch(()=>[])]);
     const srt=a=>Array.isArray(a)?a.filter(x=>x&&gDay(x)).sort((x,y)=>gDay(x).localeCompare(gDay(y))):[];
     const S1=srt(sl),H1=srt(hr),D1=srt(dy),num=v=>v!=null&&v!==''&&Number.isFinite(+v);
-    GAR={v:2,at:Date.now(),sleep:S1.at(-1)||null,hrv:H1.at(-1)||null,daily:D1.at(-1)||null,
+    GAR={v:3,at:Date.now(),sleep:S1.at(-1)||null,hrv:H1.at(-1)||null,daily:D1.at(-1)||null,
       hs:H1.filter(x=>num(x.last_night_avg)).map(x=>[gDay(x),+x.last_night_avg]),
-      ss:S1.filter(x=>num(x.score)).map(x=>[gDay(x),+x.score])};
+      ss:S1.filter(x=>num(x.score)).map(x=>[gDay(x),+x.score]),
+      // Trainingstage laut Garmin (Lauf/Rad ab 15 min) – Krafttraining zeichnet Garmin nicht auf, das kommt aus dem Plan
+      ac:[...new Set(arrOf(ac).filter(a=>TRAIN_T.test(String(a.type||''))&&(+a.duration_s||0)>=900).map(a=>String(a.start_local||a.date||'').slice(0,10)).filter(Boolean))].sort()};
     jset(LSGAR,GAR);garErr='';rerender();
   }catch(e){garErr=/403|401|400/.test(e.message)?'Code prüfen':'nicht erreichbar';rerender()}
 }
@@ -675,11 +678,52 @@ function stackRate(k){
   if(!ids.length)return null;
   return ids.filter(id=>d.ck?.[id]?.v===1).length/ids.length;
 }
+// Trainingstag: Garmin-Aktivität (Lauf/Rad) oder Kraft-/Lauftag laut Plan; ohne beide Quellen unbekannt
+function trainDay(k,acs){
+  if(acs.has(k))return true;
+  if(TRS?.days?.[k])return tMain(k).some(id=>['strength','run'].includes(tType(id).c));
+  return GAR?.ac?false:null;
+}
+function miniSVG(pts,color,unit){
+  const W=600,H=120,pl=30,pr=10,pt=10,pb=22;if(pts.length<2)return'';
+  const t0=fromKey(pts[0][0]).getTime(),t1=fromKey(pts.at(-1)[0]).getTime()||t0+1,vs=pts.map(p=>p[1]);
+  let lo=Math.min(...vs),hi=Math.max(...vs);const pad5=Math.max(2,(hi-lo)*.15);lo=Math.floor(lo-pad5);hi=Math.ceil(hi+pad5);
+  const x=k=>pl+(fromKey(k).getTime()-t0)/(t1-t0||1)*(W-pl-pr),y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+  let d='',prev=null;pts.forEach(([k,v])=>{const gap=prev&&(fromKey(k)-fromKey(prev))>3*864e5;d+=`${!prev||gap?'M':'L'}${x(k).toFixed(1)} ${y(v).toFixed(1)}`;prev=k});
+  const g=[lo,hi].map(v=>`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end" style="fill:var(--muted)">${v}</text>`).join('')
+   +`<text x="${pl}" y="${H-5}" style="fill:var(--muted)">${dLbl(pts[0][0])}</text><text x="${W-pr}" y="${H-5}" text-anchor="end" style="fill:var(--muted)">${dLbl(pts.at(-1)[0])}</text>`;
+  const dots=pts.map(([k,v])=>`<circle cx="${x(k).toFixed(1)}" cy="${y(v).toFixed(1)}" r="5" fill="transparent"><title>${dLbl(k)}: ${Math.round(v)} ${unit}</title></circle>`).join('');
+  return`<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img">${g}<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg></div>`;
+}
+function bodyCard(){
+  if(!CFG.g)return`<div class="empty">Garmin-Lesecode fehlt. <a href="#" data-a="settings" style="color:var(--g1)">Einstellungen</a></div>`;
+  if(!GAR)return'<div class="empty">Lade Garmin-Daten …</div>';
+  const now=new Date(),lo=key(addDays(now,-90)),hs=arrOf(GAR.hs).filter(p=>p[0]>=lo),ss=arrOf(GAR.ss).filter(p=>p[0]>=lo),acs=new Set(arrOf(GAR.ac));
+  if(!hs.length&&!ss.length)return'<div class="empty">Noch keine Schlaf-/HRV-Werte geladen. Oben rechts „synchron“ antippen zum Aktualisieren.</div>';
+  const av=a=>a.length?Math.round(mean(a.map(p=>p[1]))):'–';
+  // Nacht nach einem Trainingstag: Werte mit Datum k gehören zur Nacht vor dem Morgen k → Training am Vortag
+  const after=(arr)=>{const A=[],B=[];arr.forEach(([k,v])=>{const t=trainDay(key(addDays(fromKey(k),-1)),acs);if(t===true)A.push(v);else if(t===false)B.push(v)});return{A,B}};
+  const H=after(hs),Sl=after(ss);
+  const cell=a=>a.length>=MIN_N?`<div class="v">${Math.round(mean(a))}</div>`:'<div class="d">–</div>';
+  const diff=(a,b)=>a.length>=MIN_N&&b.length>=MIN_N?(d=>`<div class="d">${d>0?'+':d<0?'−':'±'}${Math.abs(d)}</div>`)(Math.round(mean(a)-mean(b))):'<div class="d">–</div>';
+  return`<div class="stats" style="grid-template-columns:repeat(3,1fr)">
+    <div class="stat"><div class="l">Ø Schlaf</div><div class="v num">${av(ss)}<small>Score</small></div></div>
+    <div class="stat"><div class="l">Ø HRV</div><div class="v num">${av(hs)}<small>ms</small></div></div>
+    <div class="stat"><div class="l">Nächte</div><div class="v num">${Math.max(hs.length,ss.length)}</div></div></div>
+   <div class="sgrp">HRV letzte Nacht (ms)</div>${miniSVG(hs,'#9a86ff','ms')}
+   <div class="sgrp">Schlaf-Score</div>${miniSVG(ss,'#c98a00','Punkte')}
+   <div class="sgrp">Nach Trainingstag vs. nach freiem Tag</div>
+   <div class="cmpg"><div></div><div class="h">HRV ms</div><div class="h">Schlaf</div>
+    <div>nach Training <span class="muted tiny">n ${H.A.length}</span></div>${cell(H.A)}${cell(Sl.A)}
+    <div>nach freiem Tag <span class="muted tiny">n ${H.B.length}</span></div>${cell(H.B)}${cell(Sl.B)}
+    <div class="muted small">Unterschied</div>${diff(H.A,H.B)}${diff(Sl.A,Sl.B)}</div>
+   <div class="tiny muted" style="margin-top:8px">Training = Lauf/Rad laut Garmin oder Kraft-/Lauftag laut Plan. Funktioniert ohne Check-ins.</div>`;
+}
 function dayRows(n){
-  const now=new Date(),hs=new Map(arrOf(GAR?.hs)),ss=new Map(arrOf(GAR?.ss));
+  const now=new Date(),hs=new Map(arrOf(GAR?.hs)),ss=new Map(arrOf(GAR?.ss)),acs=new Set(arrOf(GAR?.ac));
   return Array.from({length:n},(_,i)=>{const k=key(addDays(now,i-n+1)),f=S.fj[k]||{};
     return{k,en:ciN(f.en),mo:ciN(f.mo),fa:FA_L[f.fa]?f.fa:null,sl:ss.get(k)??null,hrv:hs.get(k)??null,
-      tr:TRS?.days?.[k]?tMain(k).some(id=>['strength','run'].includes(tType(id).c)):null,st:stackRate(k)}});
+      tr:trainDay(k,acs),st:stackRate(k)}});
 }
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
 const f1=v=>v==null?'–':v.toFixed(1).replace('.',',');
@@ -737,7 +781,7 @@ function analyseCards(){
     const A=ci.filter(r=>f.fn(r)===true),B=ci.filter(r=>f.fn(r)===false);
     const m=(G,s)=>{const v=G.map(r=>r[s]).filter(x=>x!=null);return v.length>=MIN_N?mean(v):null};
     const ok=A.length>=MIN_N&&B.length>=MIN_N;
-    if(!ok)return`<div class="cmpb"><div class="cmpt">${f.t}</div><div class="tiny muted">Noch zu wenig Tage je Gruppe (${A.length} / ${B.length}, je mind. ${MIN_N}).</div></div>`;
+    if(!ok)return`<div class="cmpb"><div class="cmpt">${f.t}</div><div class="tiny muted">Noch zu wenig Check-in-Tage je Gruppe (${A.length} / ${B.length}, je mind. ${MIN_N}).</div></div>`;
     const cell=(G,s)=>`<div class="v">${f1(m(G,s.f))}</div>`;
     const diff=s=>{const a=m(A,s.f),b=m(B,s.f);if(a==null||b==null)return'<div class="d">–</div>';const d=Math.round((a-b)*10)/10;return`<div class="d">${d>0?'+':d<0?'−':'±'}${f1(Math.abs(d))}</div>`};
     return`<div class="cmpb"><div class="cmpt">${f.t}</div><div class="cmpg">
@@ -745,11 +789,13 @@ function analyseCards(){
       <div>${esc(f.a)} <span class="muted tiny">n ${A.length}</span></div>${SER.map(s=>cell(A,s)).join('')}
       <div>${esc(f.b)} <span class="muted tiny">n ${B.length}</span></div>${SER.map(s=>cell(B,s)).join('')}
       <div class="muted small">Unterschied</div>${SER.map(diff).join('')}</div></div>`}).join('');
-  const garNote=CFG.g?'':'<div class="tiny muted" style="margin-bottom:8px">Ohne Garmin-Lesecode fehlen Schlaf und HRV.</div>';
+  const nG=Math.max(arrOf(GAR?.hs).length,arrOf(GAR?.ss).length);
+  const garNote=(CFG.g?'':'<div class="tiny muted" style="margin-bottom:8px">Ohne Garmin-Lesecode fehlen Schlaf und HRV.</div>')+(N<2*MIN_N?`<div class="shint" style="margin:0 0 8px">Schlaf und HRV sind da${nG?` (${nG} Nächte aus Garmin)`:''}. Was fehlt, sind deine <b>Abend-Check-ins</b> (Energie/Stimmung im Reiter Mind) – die kann keine App liefern. Bisher: ${N} Tag${N===1?'':'e'}. Die Garmin-Auswertung ohne Check-ins steht unter „Körperdaten“.</div>`:'');
   return{R30,cards:{
     base:`<section class="card"><h2>${ic('chart',15)} Datenbasis</h2>${base}</section>`,
     trend:`<section class="card"><h2>${ic('chart',15)} Energie &amp; Stimmung · 30 Tage</h2>${trend}</section>`,
     fa:`<section class="card"><h2>${ic('star',15)} Fokus-Trefferquote · 30 Tage</h2>${faHTML}</section>`,
+    body:`<section class="card"><h2>${ic('heart',15)} Körperdaten · 90 Tage</h2>${bodyCard()}</section>`,
     cmp:`<section class="card"><h2>${ic('sparkle',15)} Zusammenhänge · 90 Tage</h2>${garNote}<div class="tiny muted" style="margin-bottom:6px">Durchschnitt (1–5) an Tagen mit vs. ohne Faktor.</div>${cmpHTML}</section>`
   }};
 }
@@ -815,7 +861,7 @@ function render(){
   };
   const AN=tab==='analyse'?analyseCards():null;
   const L={
-   analyse:AN&&[[AN.cards.base,AN.cards.trend,AN.cards.fa],[AN.cards.cmp]],
+   analyse:AN&&[[AN.cards.base,AN.cards.trend,AN.cards.fa],[AN.cards.body,AN.cards.cmp]],
    start:[[cards.hero,cards.termine],[cards.todos,cards.cd]],
    body:[[cards.train,cards.gar],[cards.supp]],
    mind:[[cards.motd,cards.focusMind],[cards.hab]]
