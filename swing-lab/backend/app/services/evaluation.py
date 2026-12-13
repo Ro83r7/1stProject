@@ -1,6 +1,7 @@
 """Stufe 2 – Bewertung (sportartneutral): Messwerte je Schwung → Ampel → Score → Feedback → Session-Statistik."""
 from __future__ import annotations
 
+import dataclasses
 import math
 import statistics
 
@@ -56,10 +57,15 @@ def best_streak(labels: list[str]) -> int:
 
 def evaluate(plugin: SportPlugin, track: PoseTrack, segs: list[Segment], calib: Calibration,
              ctx: AnalysisContext, refs: dict) -> dict:
-    series = plugin.series(track, calib, ctx)
+    # Pro-Referenzen gelten für Rechtshänder → Linkshänder-Schwung an der Hochachse spiegeln
+    # und in Rechtshänder-Norm messen. Das Video selbst bleibt ungespiegelt.
+    lefty = ctx.handedness == "left"
+    m_track = track.mirrored() if lefty else track
+    m_ctx = dataclasses.replace(ctx, handedness="right") if lefty else ctx
+    series = plugin.series(m_track, calib, m_ctx)
     swings = []
     for seg in segs:
-        res = plugin.compute_metrics(track, seg, calib, ctx, series)
+        res = plugin.compute_metrics(m_track, seg, calib, m_ctx, series)
         score, ratings = score_swing(res["values"], refs, plugin)
         swings.append({"index": seg.index, "events": seg.events, "values": res["values"], "methods": res["methods"],
                        "ratings": ratings, "score": score, "label": label_for(score),
@@ -113,6 +119,12 @@ def evaluate(plugin: SportPlugin, track: PoseTrack, segs: list[Segment], calib: 
         "session_ratings": session_ratings,
         "session": session,
         "context": ctx.__dict__,
+        "handedness": {
+            "player": ctx.handedness,
+            "mirrored_for_reference": lefty,
+            "note": ("Linkshänder: Schwung für Messung und Pro-Vergleich an der Hochachse gespiegelt "
+                     "(Rechtshänder-Norm). Alle Winkel/Zeiten sind seitenunabhängig.") if lefty else "",
+        },
     }
     evaluation["feedback"] = plugin.feedback(evaluation, ctx) if swings else {
         "strengths": [], "fix": {"metric": None, "text": "Kein Schwung erkannt."}, "style": ["", ""],

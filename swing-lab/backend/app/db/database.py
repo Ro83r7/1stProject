@@ -23,9 +23,31 @@ def get_engine():
 def init_db() -> None:
     engine = get_engine()
     SQLModel.metadata.create_all(engine)
+    _add_missing_columns(engine)
     with Session(engine) as s:
         _seed(s)
         _recover_stale(s)
+
+
+def _add_missing_columns(engine) -> None:
+    """Mini-Migration für das MVP: neue Spalten in bestehenden SQLite-Tabellen ergänzen.
+    (Phase 2 mit Postgres: Alembic-Migrationen.)"""
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in SQLModel.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in have:
+                    continue
+                default = col.default.arg if col.default is not None and not callable(col.default.arg) else None
+                ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {col.type.compile(engine.dialect)}'
+                if default is not None:
+                    lit = int(default) if isinstance(default, bool) else default
+                    ddl += f" DEFAULT {lit!r}" if not isinstance(lit, str) else f" DEFAULT '{lit}'"
+                conn.execute(text(ddl))
 
 
 @contextmanager

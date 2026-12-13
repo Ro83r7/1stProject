@@ -64,6 +64,9 @@ Auch in der App unter **Einstellungen → Funktionsstatus** sichtbar; MOCK-Ergeb
 | Schläger-Tracking | 🟡 **Heuristik** (Führungsarm + Handgelenkwinkel) + Hough-Linienerkennung, geglättet | trainiertes Schlägerkopf-/Schaft-Modell |
 | Ball-Tracking | 🟡 **Heuristik** (Hough-Kreise in Ansprechposition) | Ballflug, Launch-Daten |
 | Pro-Referenzwerte | 🟡 **lokal** (`sports/golf/references.json`, mit Quellenangaben, pro Mandant überschreibbar) | Live-Web-Recherche (`WebResearchReferenceProvider` vorbereitet) |
+| Linkshänder | ✅ echt: Messung & Pro-Vergleich in Rechtshänder-Norm (Spiegelung an der Hochachse); Videos/PDF optional gespiegelt exportierbar | – |
+| Pro-Vorbild nach Körperbau | 🟡 **lokal** (`sports/golf/pros.json`): Match aus Größe, Statur, Spannweite; Pro-Merkmale nur mit Quelle, **keine erfundenen Gradzahlen** je Pro | Live-Recherche / lizenzierte 3D-Pro-Daten |
+| Handweg (Weite des Rückschwungs) | 🟡 **Schätzung** (2D-Bogenlänge, Tiefe fehlt → zu klein; nur für eigene Schwünge untereinander) | Mehrkamera |
 | Coaching-Texte & Drills | 🟡 **regelbasiert** (einfache Sprache, keine medizinischen Ratschläge) | optional KI-formuliert (`FeedbackProvider`) |
 | Coach-Video, Session-Video (1080×1350, H.264), PDF-Report | ✅ echt | Vorlagen pro Mandant |
 | Mandanten, Rollen, Branding | ✅ Datenmodell + Mandantenwechsel + Branding; Login = Dev-Modus | echter Login (OIDC), Einladungen, Rollenverwaltung |
@@ -122,6 +125,17 @@ Organisation). Branding (Brand-Name, Akzentfarbe) wirkt auf UI, Videos und PDF-F
 
 **Neue Sportart:** `sports/<id>/` mit `SportPlugin`-Unterklasse anlegen und in `sports/registry.py` registrieren.
 
+**Linkshänder:** Spieler als „Linkshänder“ anlegen. Für Messung und Pro-Vergleich wird die Pose-Zeitreihe an der
+Hochachse gespiegelt (x → 1−x, linke ↔ rechte Gelenke, `PoseTrack.mirrored()`), sodass alle Referenzen für
+Rechtshänder direkt gelten. Das Originalvideo bleibt ungespiegelt; im Export-Tab „Gespiegelt exportieren“
+erzeugt Coach-/Session-Video und PDF-Standbilder als Rechtshänder-Ansicht (ideal neben Pro-Videos).
+
+**Pro-Vorbilder:** Im Spielerprofil Statur und (optional) Spannweite eintragen. Die App sortiert die Pros in
+`sports/golf/pros.json` nach Körperbau-Ähnlichkeit (Größe 50 %, Statur 30 %, Armlänge 15 %, gleiche Schlaghand 5 %)
+und zeigt das Vorbild im Pro-Vergleich und im PDF. Eigenes Vorbild im Profil wählbar. Pro-Profile mit
+`verified: false` stammen aus allgemeinen Profilangaben – bitte prüfen. Eigene Pros pro Mandant:
+`data/assets/tenants/<id>/references/golf_pros.json` (gleiche Struktur).
+
 **Referenzwerte anpassen:** `backend/app/sports/golf/references.json` (global) oder in der App unter
 Einstellungen → „Werte für diesen Mandanten überschreiben“.
 
@@ -134,13 +148,16 @@ python -m pytest -q tests
 ```
 
 Die Tests prüfen u. a., dass Schwünge des synthetischen Golfers (bekannte Sollwerte für Tempo, Hüft- und
-Schulterdrehung) in Face-On und Down-the-Line korrekt gefunden und gemessen werden, dass Mandanten
+Schulterdrehung) in Face-On und Down-the-Line korrekt gefunden und gemessen werden, dass ein gespiegelter
+Linkshänder-Schwung dieselben Werte liefert wie der Rechtshänder-Schwung, dass das Pro-Matching passt, dass Mandanten
 getrennt sind und dass der komplette Workflow inkl. aller drei Exporte funktioniert.
 
 ## 8. Bekannte Grenzen (MVP)
 
 - Alle Messwerte sind **Schätzungen aus einem 2D-Video**; Drehwinkel aus nur einer Kamera sind am ungenauesten.
 - Bei 30 fps entspricht 1 Frame ≈ 5 % des Abschwungs → Tempo-Ratio ±0,2. Höhere Bildrate hilft.
+- „Top“ = Ende der kurzen Pause der Hände oben (Übergang). Die Plateau-Mitte hatte bei Spielern mit Pause am Top
+  das Tempo zu niedrig gemessen (Testclip: 2,0 statt 2,9).
 - Waggle/Forward-Press direkt vor dem Rückschwung kann den erkannten Startzeitpunkt leicht verschieben
   (in der Sichtprüfung kontrollierbar).
 - Jobs laufen im Server-Prozess: Ein Neustart während einer Analyse bricht sie ab (Status „Fehler“, neu starten).

@@ -35,6 +35,9 @@ METRICS = [
               "Zeit vom Start bis oben (bei Zeitlupen-Videos nicht aussagekräftig).", "any"),
     MetricDef("downswing_s", "Dauer Abschwung", "Abschwung", "s", 2, False, 0.0,
               "Zeit von oben bis zum Ball.", "any"),
+    MetricDef("hand_path", "Handweg im Rückschwung", "Handweg", "cm", 0, False, 0.0,
+              "Wie weit deine Hände vom Start bis oben reisen – ein Maß für die Weite des Schwungs "
+              "(Schätzung aus 1 Kamera, eher zu klein).", "any"),
 ]
 
 
@@ -80,6 +83,9 @@ class GolfPlugin(SportPlugin):
 
     def references(self) -> dict:
         return json.loads((_DIR / "references.json").read_text(encoding="utf-8"))
+
+    def pro_profiles(self) -> dict:
+        return json.loads((_DIR / "pros.json").read_text(encoding="utf-8"))
 
     def drills(self) -> dict:
         return fb.DRILLS

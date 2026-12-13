@@ -1,0 +1,137 @@
+{
+  "_doc": "Pro-Vorbilder für den Körperbau-Vergleich. Körperdaten aus Tour-Profilen; Schwungmerkmale nur mit Quelle. Es gibt bewusst KEINE erfundenen Gradzahlen je Pro – gemessen wird gegen die Tour-Referenzwerte (references.json). verified=false: aus allgemein bekannten Profilangaben übernommen, bitte gegen die Quelle prüfen. Mandanten können eigene Profile über tenants/<id>/references/golf_pros.json ergänzen (gleiche Struktur, gleiche id überschreibt).",
+  "version": "2026-12-13",
+  "build_scale": {
+    "slim": {"label": "schlank", "rank": 0},
+    "slim_athletic": {"label": "schlank-athletisch", "rank": 1},
+    "athletic": {"label": "athletisch", "rank": 2},
+    "strong": {"label": "kräftig", "rank": 3}
+  },
+  "pros": [
+    {
+      "id": "aberg",
+      "name": "Ludvig Åberg",
+      "country": "SWE",
+      "handedness": "right",
+      "height_cm": 191,
+      "weight_kg": 86,
+      "build": "slim_athletic",
+      "long_limbs": true,
+      "verified": true,
+      "summary": "Groß, schlank-athletisch, sehr weiter Schwung mit ruhigem, gleichmäßigem Rhythmus.",
+      "traits": [
+        {"metric": "hand_path", "text": "Sehr weiter Rückschwung: Seine Hände reisen rund 178 cm (70 Zoll) bis oben – etwa 25 cm mehr als der Tour-Schnitt.", "value_cm": 178, "source": "pga_aberg"},
+        {"metric": "tempo_ratio", "text": "Gleichmäßiges Tempo – weder schnell noch langsam.", "source": "pga_aberg"},
+        {"metric": null, "text": "Wenig seitliches Schieben: nur etwa 7–8 cm Hüftverschiebung vom Rück- in den Abschwung.", "source": "golfcom_sway"},
+        {"metric": null, "text": "Arbeitet gezielt daran, die seitliche Neigung des Oberkörpers klein zu halten.", "source": "gd_larsson"}
+      ],
+      "sources": ["pgatour_aberg", "pga_aberg", "golfcom_sway", "gd_larsson"]
+    },
+    {
+      "id": "bubba",
+      "name": "Bubba Watson",
+      "country": "USA",
+      "handedness": "left",
+      "height_cm": 191,
+      "weight_kg": 82,
+      "build": "slim",
+      "long_limbs": true,
+      "verified": false,
+      "summary": "Linkshänder, groß und schlank, sehr langer Rückschwung mit viel Beinarbeit.",
+      "traits": [
+        {"metric": "hand_path", "text": "Sehr langer, hoher Rückschwung – der Schläger geht oft über die Waagerechte hinaus.", "source": "profile_general"},
+        {"metric": "hip_turn", "text": "Viel Bewegung aus Beinen und Hüfte – kreativ statt nach Lehrbuch.", "source": "profile_general"}
+      ],
+      "sources": ["profile_general"]
+    },
+    {
+      "id": "mickelson",
+      "name": "Phil Mickelson",
+      "country": "USA",
+      "handedness": "left",
+      "height_cm": 191,
+      "weight_kg": 91,
+      "build": "athletic",
+      "long_limbs": false,
+      "verified": false,
+      "summary": "Linkshänder, groß, langer und fließender Rückschwung.",
+      "traits": [
+        {"metric": "tempo_ratio", "text": "Langer, fließender Rückschwung mit ruhigem Übergang oben.", "source": "profile_general"}
+      ],
+      "sources": ["profile_general"]
+    },
+    {
+      "id": "dj",
+      "name": "Dustin Johnson",
+      "country": "USA",
+      "handedness": "right",
+      "height_cm": 193,
+      "weight_kg": 86,
+      "build": "slim_athletic",
+      "long_limbs": true,
+      "verified": false,
+      "summary": "Sehr groß, schlank-athletisch mit langen Armen, weiter Bogen und kraftvoller Abschwung.",
+      "traits": [
+        {"metric": "hand_path", "text": "Weiter Schwungbogen dank langer Arme.", "source": "profile_general"},
+        {"metric": "shoulder_turn", "text": "Große Schulterdrehung bei vergleichsweise ruhiger Hüfte.", "source": "profile_general"}
+      ],
+      "sources": ["gd_height", "profile_general"]
+    },
+    {
+      "id": "finau",
+      "name": "Tony Finau",
+      "country": "USA",
+      "handedness": "right",
+      "height_cm": 193,
+      "weight_kg": 91,
+      "build": "athletic",
+      "long_limbs": true,
+      "verified": false,
+      "summary": "Sehr groß und athletisch – bewusst kurzer Rückschwung, trotzdem enorm viel Tempo.",
+      "traits": [
+        {"metric": "hand_path", "text": "Kurzer, kompakter Rückschwung (etwa Dreiviertel) – Kraft kommt aus der Drehung.", "source": "profile_general"}
+      ],
+      "sources": ["gd_height", "profile_general"]
+    },
+    {
+      "id": "els",
+      "name": "Ernie Els",
+      "country": "RSA",
+      "handedness": "right",
+      "height_cm": 191,
+      "weight_kg": 95,
+      "build": "athletic",
+      "long_limbs": true,
+      "verified": false,
+      "summary": "„The Big Easy“: groß, lange Arme, berühmt für sein ruhiges, flüssiges Tempo.",
+      "traits": [
+        {"metric": "tempo_ratio", "text": "Sehr ruhiger, flüssiger Rhythmus – Vorbild für „langsam zurück“.", "source": "profile_general"}
+      ],
+      "sources": ["profile_general"]
+    },
+    {
+      "id": "scott",
+      "name": "Adam Scott",
+      "country": "AUS",
+      "handedness": "right",
+      "height_cm": 183,
+      "weight_kg": 82,
+      "build": "athletic",
+      "long_limbs": false,
+      "verified": false,
+      "summary": "Athletisch, gilt als einer der schönsten „Lehrbuch“-Schwünge auf der Tour.",
+      "traits": [
+        {"metric": "spine_change", "text": "Hält seine Haltung vom Ansprechen bis zum Treffmoment sehr konstant.", "source": "profile_general"}
+      ],
+      "sources": ["profile_general"]
+    }
+  ],
+  "sources": {
+    "pgatour_aberg": {"title": "PGA TOUR – Ludvig Åberg, Spielerprofil (6'3\", 190 lbs)", "url": "https://www.pgatour.com/player/52955/ludvig-aberg/bio"},
+    "pga_aberg": {"title": "PGA.com – Lessons from Ludvig: four drills to improve your tempo and increase your speed", "url": "https://pga.com/story/lessons-from-ludvig-four-drills-to-improve-your-tempo-and-increase-your-speed"},
+    "golfcom_sway": {"title": "GOLF.com – How much should you sway? (Optimotion-Analyse Åberg)", "url": "https://golf.com/instruction/driving/how-much-should-you-sway-play-smart/"},
+    "gd_larsson": {"title": "Golf Digest – Ludvig Åbergs Coach Hans Larsson", "url": "https://www.golfdigest.com/story/ludvig-aberg-golf-swing-coach-Hans-Larsson"},
+    "gd_height": {"title": "Golf Digest – Größenvergleich PGA-Tour-Spieler (Johnson, Finau 6'4\")", "url": "https://www.golfdigest.com/story/this-monday-qualifier-is-already-guaranteed-to-break-a-pga-tour-record-valspar-championship"},
+    "profile_general": {"title": "Allgemein bekannte Tour-Profilangaben – nicht einzeln verifiziert, bitte prüfen", "url": ""}
+  }
+}

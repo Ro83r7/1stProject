@@ -195,3 +195,16 @@ video.player { width: 100%; max-height: 70vh; background: #000; border-radius: 1
   .hero-score b { font-size: 2rem; }
   h1 { font-size: 1.4rem; }
 }
+
+/* Körperbau & Pro-Vorbild */
+.seg-wrap { flex-wrap: wrap; }
+.seg-wrap button { flex: 1 1 40%; }
+.list-item.static:hover { outline: none; }
+.li-main small { display: block; }
+.role-model { border-left: 5px solid var(--accent); }
+.role-model .rm-head { display: flex; align-items: center; gap: 14px; }
+.role-model .rm-match { font-size: 30px; font-weight: 800; color: var(--accent); line-height: 1; }
+.role-model .rm-line { padding: 10px 0; border-top: 1px solid #eceff2; }
+.role-model .rm-line:first-of-type { border-top: 0; }
+.check-row { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; font-weight: 600; }
+.check-row input { width: 22px; height: 22px; }

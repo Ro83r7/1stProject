@@ -42,7 +42,8 @@ def _draw_par(c, text, x, y_top, width, **kw) -> float:
 
 
 def build_report(*, evaluation: dict, player: str, sport: str, brand: str, accent: str, date: datetime,
-                 stills: list[tuple[str, bytes]], is_mock: bool, perspective: str, fmt) -> bytes:
+                 stills: list[tuple[str, bytes]], is_mock: bool, perspective: str, fmt,
+                 role_model: dict | None = None, handedness: str = "right", mirrored: bool = False) -> bytes:
     buf = io.BytesIO()
     W, H = A4
     c = canvas.Canvas(buf, pagesize=A4)
@@ -64,7 +65,8 @@ def build_report(*, evaluation: dict, player: str, sport: str, brand: str, accen
     persp = {"face_on": "Face-On", "down_the_line": "Down-the-Line"}.get(perspective, "Video")
     n = session.get("swing_count", 0)
     c.drawString(m + 22, H - m - 62, f"{sport}  ·  {date.strftime('%d.%m.%Y')}  ·  {persp}  ·  "
-                                     f"{n} {'Schwung' if n == 1 else 'Schwünge'}")
+                                     f"{n} {'Schwung' if n == 1 else 'Schwünge'}"
+                                     + ("  ·  Linkshänder" if handedness == "left" else ""))
     c.setFont("Helvetica", 9.5)
     c.drawString(m + 22, H - m - 84, "Dein Schwung-Report – was du schon gut machst und was du als Nächstes übst.")
     # Score-Kreis
@@ -136,7 +138,7 @@ def build_report(*, evaluation: dict, player: str, sport: str, brand: str, accen
     c.setFont("Helvetica-Bold", 12)
     c.drawString(chx, y, "Deine Session")
     swings = evaluation.get("swings", [])
-    ch_top, ch_h = y - 18, 96
+    ch_top, ch_h = y - 18, (58 if role_model else 96)
     c.setFillColor(SOFT)
     c.roundRect(chx, ch_top - ch_h - 8, chw, ch_h + 8, 8, fill=1, stroke=0)
     if swings:
@@ -160,12 +162,29 @@ def build_report(*, evaluation: dict, player: str, sport: str, brand: str, accen
     if fl.get("first") is not None:
         c.drawString(chx, ch_top - ch_h - 33, f"{fl['label'].capitalize()}: {fl['first']:.0f} → {fl['last']:.0f}")
 
+    # ---------------- Vorbild (Körperbau-Match) ----------------
+    if role_model:
+        pro = role_model["pro"]
+        bx_top = ch_top - ch_h - 42
+        bh = 58
+        c.setFillColor(HexColor("#EEF3FB"))
+        c.roundRect(chx, bx_top - bh, chw, bh, 8, fill=1, stroke=0)
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica-Bold", 7)
+        c.drawString(chx + 9, bx_top - 12, f"DEIN VORBILD · {role_model['match']} % KÖRPERBAU-MATCH")
+        c.setFillColor(TXT)
+        c.setFont("Helvetica-Bold", 11)
+        c.drawString(chx + 9, bx_top - 26, pro["name"][:26])
+        _draw_par(c, pro.get("summary", ""), chx + 9, bx_top - 31, chw - 18, size=6.8, color=MUTED, leading=8)
+
     # ---------------- Standbilder ----------------
-    y = min(table_bottom, ch_top - ch_h - 40) - 6
+    y = min(table_bottom, ch_top - ch_h - (104 if role_model else 40)) - 6
     c.setFillColor(TXT)
     c.setFont("Helvetica-Bold", 12)
     best = evaluation.get("best_swing")
-    c.drawString(m, y, "So sieht dein Schwung aus" + (f" (Schwung #{best['index'] + 1})" if best and len(swings) > 1 else ""))
+    c.drawString(m, y, "So sieht dein Schwung aus" + (f" (Schwung #{best['index'] + 1})" if best and len(swings) > 1 else "")
+                 + ("  – gespiegelt wie ein Rechtshänder" if mirrored and handedness == "left" else
+                    "  – gespiegelt" if mirrored else ""))
     y -= 8
     gap = 10
     sw = (W - 2 * m - 2 * gap) / 3

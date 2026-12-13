@@ -22,6 +22,7 @@ from ..db.repo import TenantRepo
 from ..pipeline.pose.registry import mediapipe_status
 from ..pipeline.video_io import ffmpeg_exe
 from ..services import analysis_service as svc
+from ..services import pros as pros_svc
 from ..services.references import get_reference_provider
 from ..sports.registry import get_sport, list_sports
 
@@ -134,11 +135,17 @@ class PlayerIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     height_cm: float = Field(ge=100, le=230)
     handedness: str = Field(default="right", pattern="^(right|left)$")
+    build: str = Field(default="", pattern="^(|slim|slim_athletic|athletic|strong)$")
+    wingspan_cm: Optional[float] = Field(default=None, ge=100, le=250)
+    role_model: str = Field(default="", max_length=40)
 
 
 def _player_out(p: models.Player) -> dict:
     return {"id": p.id, "name": p.name, "height_cm": p.height_cm, "height_in": round(cm_to_inch(p.height_cm), 1),
-            "height_ft": cm_to_feet_inches(p.height_cm), "handedness": p.handedness, "created_at": p.created_at}
+            "height_ft": cm_to_feet_inches(p.height_cm), "handedness": p.handedness, "build": p.build or "",
+            "wingspan_cm": p.wingspan_cm, "role_model": p.role_model or "",
+            "ape_index": round(p.wingspan_cm / p.height_cm, 3) if p.wingspan_cm and p.height_cm else None,
+            "created_at": p.created_at}
 
 
 @router.get("/players")
@@ -160,6 +167,15 @@ def update_player(pid: str, body: PlayerIn, ctx: RequestContext = Depends(get_co
     for k, v in body.model_dump().items():
         setattr(p, k, v)
     return _player_out(r.add(p))
+
+
+@router.get("/players/{pid}/pros")
+def player_pros(pid: str, sport: str = "golf", ctx: RequestContext = Depends(get_context),
+                r: TenantRepo = Depends(repo)):
+    """Pro-Vorbilder sortiert nach Körperbau-Ähnlichkeit."""
+    p = r.get(models.Player, pid)
+    data = pros_svc.load(ctx.tenant_id, get_sport(sport))
+    return {"matches": pros_svc.matches(p, data), "build_scale": data.get("build_scale", {})}
 
 
 @router.get("/players/{pid}/history")
@@ -192,6 +208,7 @@ def _analysis_out(a: models.Analysis, r: TenantRepo, full: bool = False) -> dict
         out["tracking"] = svc.load_json(tk) if st.exists(tk) else None
         rk = svc.akey(a, "results.json")
         out["results"] = svc.load_json(rk) if (a.results_key and st.exists(rk)) else None
+        out["role_model"] = pros_svc.compare(p, out["results"], get_sport(a.sport), a.tenant_id)
         out["exports"] = [_export_out(e) for e in r.list(models.Export, models.Export.analysis_id == a.id,
                                                           order_by=models.Export.created_at)]
     return out
@@ -326,11 +343,13 @@ def get_video(aid: str, r: TenantRepo = Depends(repo)):
 # ---------------- Exporte ----------------
 class ExportIn(BaseModel):
     kind: str
+    mirror: bool = False
 
 
 def _export_out(e: models.Export) -> dict:
     job = get_job_runner().get(e.job_id) if e.job_id else None
-    return {"id": e.id, "kind": e.kind, "status": e.status, "error": e.error, "created_at": e.created_at,
+    return {"id": e.id, "kind": e.kind, "mirror": bool(e.mirror), "status": e.status, "error": e.error,
+            "created_at": e.created_at,
             "job": job.to_dict() if job else None, "ext": svc.EXPORT_EXT.get(e.kind)}
 
 
@@ -342,7 +361,8 @@ def create_export(aid: str, body: ExportIn, ctx: RequestContext = Depends(get_co
     a = r.get(models.Analysis, aid)
     if a.status != "done":
         raise HTTPException(409, "Bitte zuerst die Bewertung abschließen")
-    e = r.add(models.Export(tenant_id=ctx.tenant_id, analysis_id=a.id, kind=body.kind))
+    e = r.add(models.Export(tenant_id=ctx.tenant_id, analysis_id=a.id, kind=body.kind,
+                                    mirror=body.mirror))
     svc.start_export(e.id, ctx.tenant_id)
     r.s.refresh(e)
     return _export_out(e)
@@ -362,7 +382,7 @@ def get_export_file(eid: str, download: int = 0, r: TenantRepo = Depends(repo)):
     p = r.get(models.Player, a.player_id)
     ext = svc.EXPORT_EXT[e.kind]
     nice = {"coach_video": "Coach-Video", "session_video": "Session-Video", "report_pdf": "Report"}[e.kind]
-    fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{p.name}_{nice}") + f".{ext}"
+    fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{p.name}_{nice}{'_gespiegelt' if e.mirror else ''}") + f".{ext}"
     return FileResponse(get_storage().local_path(e.storage_key),
                         media_type="application/pdf" if ext == "pdf" else "video/mp4",
                         filename=fname, content_disposition_type="attachment" if download else "inline")

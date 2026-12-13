@@ -14,6 +14,7 @@ const EXPORTS = [
 export async function renderAnalysis(el, id) {
   let a = null;
   let tab = 'result';
+  let mirror = false;
   let lastStatus = null;
   let timer = null;
   onLeave(() => clearInterval(timer));
@@ -208,7 +209,7 @@ export async function renderAnalysis(el, id) {
 
   function numbersTab() {
     const r = a.results; const d = defs();
-    const cols = ['tempo_ratio', 'head_move', 'spine_angle', 'spine_change', 'knee_flex', 'hip_turn', 'shoulder_turn', 'backswing_s', 'downswing_s'];
+    const cols = ['tempo_ratio', 'head_move', 'spine_angle', 'spine_change', 'knee_flex', 'hip_turn', 'shoulder_turn', 'backswing_s', 'downswing_s', 'hand_path'].filter((c) => d[c]);
     const head = cols.map((c) => `<th title="${esc(d[c].label)}">${esc(d[c].short)}</th>`).join('');
     const rows = r.swings.map((s) => {
       const cells = cols.map((c) => {
@@ -244,7 +245,10 @@ export async function renderAnalysis(el, id) {
         <td style="white-space:normal;min-width:200px"><small>${esc(methods[mkey[mid] || mid] || '')}</small></td>
         <td style="white-space:normal;min-width:240px"><small>${esc(src)}</small></td></tr>`;
     }).join('');
+    const hand = r.handedness?.mirrored_for_reference
+      ? `<div class="summary-line">🔁 ${esc(r.handedness.note)}</div>` : '';
     return html`
+      ${raw(roleModelCard())}${raw(hand)}
       <div class="card">
         <div class="card-head"><h2>Vergleich mit guten Spielern / Pros</h2>
           <span class="badge ${refs.verified ? 'green' : 'local'}">${refs.provider} · v${refs.version}</span></div>
@@ -255,12 +259,40 @@ export async function renderAnalysis(el, id) {
       </div>`;
   }
 
+  function roleModelCard() {
+    const rm = a.role_model;
+    if (!rm) return '';
+    const p = rm.pro;
+    const lines = rm.lines.map((ln) => `<div class="rm-line">
+      ${ln.label ? `<div class="row" style="gap:8px"><span class="dot ${ln.rating || 'na'}"></span><b>${esc(ln.label)}: du ${esc(ln.you)}</b></div>` : ''}
+      <div>${esc(p.name.split(' ').slice(-1)[0])}: ${esc(ln.pro_text)}</div>
+      ${ln.you_vs_pro ? `<small class="muted">${esc(ln.you_vs_pro)}</small>` : ''}
+      ${ln.source?.url ? `<small><a href="${esc(ln.source.url)}" target="_blank" rel="noopener">Quelle: ${esc(ln.source.title)}</a></small>`
+        : ln.source?.title ? `<small class="muted">Quelle: ${esc(ln.source.title)}</small>` : ''}</div>`).join('');
+    const alts = rm.alternatives.map((m) => `${esc(m.name)} ${m.match} %`).join(' · ');
+    return html`<div class="card role-model">
+      <div class="rm-head"><div class="rm-match">${rm.match}<small style="font-size:14px">%</small></div>
+        <div><div class="muted"><small>${rm.chosen ? 'DEIN GEWÄHLTES VORBILD' : 'DEIN VORBILD NACH KÖRPERBAU'}</small></div>
+        <h2 style="margin:2px 0">${p.name}</h2>
+        <small class="muted">${p.height_cm} cm${p.weight_kg ? ` · ${p.weight_kg} kg` : ''} · ${p.handedness === 'left' ? 'Linkshänder' : 'Rechtshänder'}${p.verified ? '' : ' · Profil bitte prüfen'}</small></div></div>
+      <p>${p.summary}</p>
+      <small class="muted">Warum: ${rm.reasons.join(' · ')}</small>
+      <div class="mt">${raw(lines)}</div>
+      ${raw(rm.mirror_hint ? `<div class="summary-line mt">🪞 ${esc(rm.mirror_hint)}</div>` : '')}
+      ${raw(rm.body_tips.map((t) => `<p class="mt"><small>📏 ${esc(t)}</small></p>`).join(''))}
+      <small class="muted">Weitere passende Pros: ${raw(alts)} · Vorbild ändern unter Spieler → Profil.<br>${rm.note}</small>
+    </div>`;
+  }
+
   // ---------------- Exporte ----------------
   function drawExports() {
     const box = el.querySelector('#exports');
     if (!box) return;
-    box.innerHTML = `<div class="grid grid-3">${EXPORTS.map((x) => {
-      const list = (a.exports || []).filter((e) => e.kind === x.kind);
+    const lefty = a.player.handedness === 'left';
+    box.innerHTML = `<label class="check-row"><input type="checkbox" id="mirror" ${mirror ? 'checked' : ''}>
+      Gespiegelt exportieren ${lefty ? '(du erscheinst als Rechtshänder – ideal neben Pro-Videos)' : '(Linkshänder-Ansicht)'}</label>
+      <div class="grid grid-3">${EXPORTS.map((x) => {
+      const list = (a.exports || []).filter((e) => e.kind === x.kind && !!e.mirror === mirror);
       const last = list[list.length - 1];
       let status = '';
       if (last && (last.status === 'running' || last.status === 'queued')) {
@@ -280,10 +312,11 @@ export async function renderAnalysis(el, id) {
         ${last?.status === 'done' ? 'Neu erstellen' : 'Erstellen'}</button></div>`;
     }).join('')}</div>
     <p class="muted"><small>Branding (Name, Farbe) aus Einstellungen: <b>${esc(state.meta.tenant.brand_name)}</b>. Videos sind H.264-MP4 – auf iPhone direkt abspielbar und teilbar.</small></p>`;
+    box.querySelector('#mirror').addEventListener('change', (e) => { mirror = e.target.checked; drawExports(); });
     box.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
       try {
-        await api.post(`/analyses/${a.id}/exports`, { kind: b.dataset.export });
+        await api.post(`/analyses/${a.id}/exports`, { kind: b.dataset.export, mirror });
         await load(); drawExports(); ensurePolling();
       } catch (e) { toast(e.message); b.disabled = false; }
     }));

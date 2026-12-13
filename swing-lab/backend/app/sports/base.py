@@ -86,6 +86,10 @@ class SportPlugin(ABC):
     @abstractmethod
     def metric_defs(self) -> list[MetricDef]: ...
 
+    def pro_profiles(self) -> dict:
+        """Pro-Vorbilder für den Körperbau-Vergleich (optional je Sportart)."""
+        return {"pros": [], "sources": {}, "build_scale": {}}
+
     @abstractmethod
     def detect_segments(self, track: PoseTrack, ctx: AnalysisContext) -> list[Segment]: ...
 

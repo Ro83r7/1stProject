@@ -73,7 +73,8 @@ def series(track: PoseTrack, calib: Calibration, ctx: AnalysisContext) -> dict[s
     hip_w2, sh_w2 = sw(L_HIP, R_HIP), sw(L_SHOULDER, R_SHOULDER)
 
     head = track.head_px()
-    return dict(tilt=tilt, tilt2=tilt2, tilt3=tilt3, knee=knee_flex, hip_yaw=hip_yaw, sh_yaw=sh_yaw,
+    hands = track.hands_px()
+    return dict(hands_x=hands[:, 0], hands_y=hands[:, 1], tilt=tilt, tilt2=tilt2, tilt3=tilt3, knee=knee_flex, hip_yaw=hip_yaw, sh_yaw=sh_yaw,
                 hip_w2=hip_w2, sh_w2=sh_w2, head_x=head[:, 0], head_y=head[:, 1],
                 px_per_cm=np.full(track.F, calib.px_per_cm), world_ok=np.full(track.F, world_ok),
                 dtl=np.full(track.F, dtl))
@@ -148,6 +149,13 @@ def compute(track: PoseTrack, seg: Segment, calib: Calibration, ctx: AnalysisCon
     sh_turn = turn_2d(s, "sh_w2", e["address"], e["top"], true_width(s, "sh_w2", seg, fps))
     methods["hip_turn"] = methods["shoulder_turn"] = "2D-Schätzung über scheinbare Linienbreite (1 Kamera)"
 
+    # Handweg Start → Top (2D-Bogenlänge, kalibriert). Die Tiefe zur Kamera fehlt → eher zu klein.
+    hp = np.stack([s["hands_x"][e["takeaway"]: e["top"] + 1], s["hands_y"][e["takeaway"]: e["top"] + 1]], 1)
+    hp = hp[np.isfinite(hp).all(1)]
+    hand_path = (float(np.sum(np.linalg.norm(np.diff(hp, axis=0), axis=1))) / calib.px_per_cm
+                 if len(hp) >= 2 else float("nan"))
+    methods["hand_path"] = "2D-Bogenlänge der Hände Start→Top, kalibriert (Tiefe fehlt → Untergrenze)"
+
     back = (e["top"] - e["takeaway"]) / fps
     down = (e["impact"] - e["top"]) / fps
     ratio = back / down if down > 0 else float("nan")
@@ -167,6 +175,7 @@ def compute(track: PoseTrack, seg: Segment, calib: Calibration, ctx: AnalysisCon
             "tempo_ratio": r(ratio, 2),
             "backswing_s": r(back, 2),
             "downswing_s": r(down, 2),
+            "hand_path": r(hand_path, 0),
         },
         "methods": methods,
     }

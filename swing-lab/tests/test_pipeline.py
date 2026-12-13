@@ -74,3 +74,62 @@ def test_full_mock_tracking_and_evaluation(blank_video, tmp_path):
     fb = ev["feedback"]
     assert len(fb["strengths"]) == 2 and fb["fix"]["text"] and len(fb["style"]) == 2 and len(fb["drills"]) == 3
     assert sum(1 for x in ev["swings"] if x["is_best"]) == 1
+
+
+def _mock_track(perspective: str, handedness: str) -> PoseTrack:
+    meta = VideoMeta(30.0, 30 * 16, 720, 1280)
+    m = MockProvider()
+    m.start(meta, {"mode": "range_session", "perspective": perspective, "handedness": handedness})
+    tr = PoseTrack.empty(meta)
+    for i in range(0, meta.frame_count, 3):
+        s = m.detect(None, i, 0)
+        tr.lm[i], tr.world[i], tr.detected[i], tr.analyzed[i] = s.lm, s.world, True, True
+    return tr
+
+
+def test_mirror_is_involution_and_swaps_sides():
+    from app.pipeline.pose.base import L_SHOULDER, R_SHOULDER
+    tr = _mock_track("face_on", "right").filled()
+    mm = tr.mirrored()
+    f = int(np.where(tr.detected)[0][5])
+    assert mm.lm[f, L_SHOULDER, 0] == pytest.approx(1 - tr.lm[f, R_SHOULDER, 0])
+    assert mm.world[f, L_SHOULDER, 0] == pytest.approx(-tr.world[f, R_SHOULDER, 0])
+    back = mm.mirrored()
+    np.testing.assert_allclose(np.nan_to_num(back.lm), np.nan_to_num(tr.lm), atol=1e-6)
+
+
+@pytest.mark.parametrize("perspective", ["face_on", "down_the_line"])
+def test_lefty_measured_like_righty(perspective):
+    """Linkshänder-Schwung (gespiegelter Mock) ergibt dieselben Kennzahlen wie der Rechtshänder-Schwung."""
+    from app.pipeline.calibration import calibrate
+    plugin = get_sport("golf")
+    res = {}
+    for hand in ("right", "left"):
+        tr = _mock_track(perspective, hand).filled()
+        ctx = TrackingParams(perspective=perspective, handedness=hand).ctx()
+        segs = plugin.detect_segments(tr, ctx)
+        ev = evaluate(plugin, tr, segs, calibrate(tr, 180.0), ctx, plugin.references())
+        res[hand] = ev
+    assert res["left"]["handedness"]["mirrored_for_reference"] is True
+    assert len(res["left"]["swings"]) == len(res["right"]["swings"]) >= 1
+    for a, b in zip(res["right"]["swings"], res["left"]["swings"]):
+        for k in ("spine_angle", "knee_flex", "hip_turn", "shoulder_turn", "tempo_ratio"):
+            assert b["values"][k] == pytest.approx(a["values"][k], abs=1.5, rel=0.05), k
+
+
+def test_pro_matching_prefers_similar_body():
+    from types import SimpleNamespace
+    from app.services import pros
+    plugin = get_sport("golf")
+    data = plugin.pro_profiles()
+    tall = SimpleNamespace(height_cm=187, build="slim_athletic", wingspan_cm=192, handedness="left", role_model="")
+    ranked = pros.matches(tall, data)
+    assert ranked[0]["id"] == "aberg"
+    assert all(0 <= m["match"] <= 100 for m in ranked)
+    small = SimpleNamespace(height_cm=170, build="strong", wingspan_cm=None, handedness="right", role_model="")
+    assert pros.matches(small, data)[0]["match"] < ranked[0]["match"]
+    chosen = SimpleNamespace(**{**tall.__dict__, "role_model": "bubba"})
+    rm = pros.compare(chosen, None, plugin)
+    assert rm["pro"]["id"] == "bubba" and rm["chosen"] and rm["mirror_hint"] == ""
+    rm2 = pros.compare(tall, None, plugin)
+    assert "gespiegelt" in rm2["mirror_hint"]

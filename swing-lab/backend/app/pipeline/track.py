@@ -11,6 +11,15 @@ from .pose.base import (L_ANKLE, L_EAR, L_HIP, L_INDEX, L_KNEE, L_SHOULDER, L_WR
                         R_EAR, R_HIP, R_INDEX, R_KNEE, R_SHOULDER, R_WRIST, VideoMeta)
 
 
+# BlazePose-Index → Index der Gegenseite (0 = Nase bleibt)
+MIRROR_PERM = np.array([0, 4, 5, 6, 1, 2, 3, 8, 7, 10, 9] + [i + 1 if i % 2 else i - 1 for i in range(11, 33)])
+
+
+def mirror_balls(balls: dict) -> dict:
+    """Ball-Positionen (normiert) passend zu :meth:`PoseTrack.mirrored` spiegeln."""
+    return {k: (dict(b, x=1.0 - b["x"]) if b else b) for k, b in (balls or {}).items()}
+
+
 def interpolate_nan(arr: np.ndarray, max_gap: int) -> np.ndarray:
     """Lineare Interpolation über die Zeitachse (axis 0), nur für Lücken ≤ max_gap Frames."""
     out = arr.copy()
@@ -88,6 +97,23 @@ class PoseTrack:
         club = interpolate_nan(self.club, gap) if self.club is not None else None
         return PoseTrack(self.meta, lm.astype(np.float32), world.astype(np.float32), self.detected,
                          self.analyzed, club, self.club_src)
+
+    def mirrored(self) -> "PoseTrack":
+        """Spiegelung an der Hochachse (Bild links ↔ rechts, linke ↔ rechte Körperseite).
+
+        Damit wird ein Linkshänder-Schwung zu einem Rechtshänder-Schwung: Messung und Pro-Vergleich
+        laufen immer in der Rechtshänder-Norm, Exporte können optional gespiegelt gezeigt werden.
+        """
+        lm = self.lm[:, MIRROR_PERM].copy()
+        lm[..., 0] = 1.0 - lm[..., 0]
+        world = self.world[:, MIRROR_PERM].copy()
+        world[..., 0] = -world[..., 0]
+        club = None
+        if self.club is not None:
+            club = self.club.copy()
+            club[:, 0] = 1.0 - club[:, 0]
+            club[:, 2] = 1.0 - club[:, 2]
+        return PoseTrack(self.meta, lm, world, self.detected, self.analyzed, club, self.club_src)
 
     # ---------- Persistenz ----------
     def to_bytes(self) -> bytes:

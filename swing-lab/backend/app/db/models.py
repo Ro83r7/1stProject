@@ -56,6 +56,9 @@ class Player(SQLModel, table=True):
     name: str
     height_cm: float = 180.0
     handedness: str = "right"  # right | left
+    build: str = ""  # slim | slim_athletic | athletic | strong ("" = unbekannt)
+    wingspan_cm: Optional[float] = None  # Spannweite (Fingerspitze–Fingerspitze)
+    role_model: str = ""  # Pro-Vorbild-ID ("" = automatisch bester Körperbau-Match)
     user_id: Optional[str] = Field(default=None, foreign_key="user.id")  # Phase 2: Spieler-Login
     created_at: float = Field(default_factory=now)
 
@@ -118,6 +121,7 @@ class Export(SQLModel, table=True):
     tenant_id: str = Field(index=True, foreign_key="tenant.id")
     analysis_id: str = Field(index=True, foreign_key="analysis.id")
     kind: str  # coach_video | session_video | report_pdf
+    mirror: bool = False  # an der Hochachse gespiegelt (Linkshänder ↔ Rechtshänder)
     status: str = "queued"  # queued | running | done | error
     storage_key: str = ""
     job_id: str = ""

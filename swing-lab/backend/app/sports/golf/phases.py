@@ -91,10 +91,19 @@ def _takeaway(top: int, rise: int, speed: np.ndarray, fps: float, lower: int) ->
 
 
 def _top(h: np.ndarray, r: tuple[int, int], eps: float = 0.02) -> int:
-    """Top = Mitte des Plateaus, auf dem die Hände oben verweilen (robuster als argmax)."""
+    """Top = Übergang: letzter Frame des Plateaus, auf dem die Hände oben verweilen.
+
+    Die Hände bremsen oben früher ab als der Schläger; der Schläger wechselt die Richtung erst,
+    wenn die Hände sich wieder senken. Mit der Plateau-*Mitte* wurde das Tempo bei Spielern mit
+    kurzer Pause am Top deutlich zu niedrig gemessen (echter Clip: 2,0 statt ~3,1).
+    """
     seg = h[r[0]: r[1] + 1]
-    idx = np.where(seg >= seg.max() - eps)[0]
-    return r[0] + int(round(idx.mean()))
+    peak = int(np.argmax(seg))
+    thr = seg[peak] - eps
+    end = peak
+    while end + 1 < len(seg) and seg[end + 1] >= thr:
+        end += 1
+    return r[0] + end
 
 
 def _try_pair(r1, r2, h, speed, hands, S, fps, used_until) -> Segment | None:

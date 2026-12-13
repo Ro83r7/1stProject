@@ -15,7 +15,7 @@ import numpy as np
 
 from ...sports.base import Segment, SportPlugin
 from ..calibration import Calibration
-from ..track import PoseTrack
+from ..track import PoseTrack, mirror_balls
 from ..video_io import Mp4Writer, iter_frames
 from .overlay import View, draw_overlay
 from .panel import LABEL_COL, coach_panel, summary_screen
@@ -72,7 +72,9 @@ def _flash(img: np.ndarray, alpha: float, label: str, score: float | None, lines
 
 def render_video(proxy: Path, out: Path, track: PoseTrack, segs: list[Segment], evaluation: dict,
                  calib: Calibration, plugin: SportPlugin, *, mode: str, brand: str, accent: str, player: str,
-                 is_mock: bool, balls: dict, progress: Callable[[float, str], None]) -> None:
+                 is_mock: bool, balls: dict, progress: Callable[[float, str], None], mirror: bool = False) -> None:
+    if mirror:  # Linkshänder als Rechtshänder zeigen (Vergleich mit Pro-Videos)
+        track, balls = track.mirrored(), mirror_balls(balls)
     fps = track.meta.fps
     F = track.F
     series = plugin.series(track, calib, _ctx(evaluation))
@@ -105,6 +107,8 @@ def render_video(proxy: Path, out: Path, track: PoseTrack, segs: list[Segment], 
         for f, frame in iter_frames(proxy):
             if f >= F:
                 break
+            if mirror:
+                frame = cv2.flip(frame, 1)
             canvas = np.zeros((OUT_H, OUT_W, 3), np.uint8)
             vid = np.zeros((OUT_H, VID_W, 3), np.uint8)
             part = cv2.resize(frame[y0:y1, x0:x1], (vw, vh), interpolation=cv2.INTER_LINEAR)
@@ -117,6 +121,9 @@ def render_video(proxy: Path, out: Path, track: PoseTrack, segs: list[Segment], 
 
             if mode == "session" and seg is not None:
                 draw_text_bgr(vid, (28, 26), f"#{seg.index + 1}", 64, (255, 255, 255), "bold", shadow=True)
+            if mirror:
+                draw_text_bgr(vid, (VID_W - 24, 30), "GESPIEGELT", 26, (255, 255, 255), "bold", anchor="ra",
+                              shadow=True)
 
             # Ergebnis-Flash am Schwungende
             if seg is not None and sw is not None:

@@ -5,6 +5,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import cv2
 from sqlmodel import select
 
 from ..config import settings
@@ -17,10 +18,11 @@ from ..pipeline.pose.base import VideoMeta
 from ..pipeline.render.coach_video import render_video
 from ..pipeline.render.stills import person_crop, render_still, to_jpeg
 from ..pipeline.render.text import hex_to_bgr
-from ..pipeline.track import PoseTrack
+from ..pipeline.track import PoseTrack, mirror_balls
 from ..pipeline.tracking import TrackingParams, calibration_from_info, run_tracking, segments_from_info
 from ..report.pdf_report import build_report
 from ..sports.registry import get_sport
+from . import pros
 from .evaluation import evaluate
 from .references import get_reference_provider
 
@@ -209,7 +211,7 @@ def _set_export(export_id: str, **fields) -> None:
 def _export_job(jc: JobContext, export_id: str) -> None:
     with session_scope() as s:
         e = s.get(models.Export, export_id)
-        kind, analysis_id = e.kind, e.analysis_id
+        kind, analysis_id, mirror = e.kind, e.analysis_id, bool(e.mirror)
     try:
         a, v, p, t = _load(analysis_id)
         plugin = get_sport(a.sport)
@@ -221,14 +223,17 @@ def _export_job(jc: JobContext, export_id: str) -> None:
             render_video(st.local_path(v.proxy_key), st.local_path(key), track, segments_from_info(info), ev,
                          calibration_from_info(info), plugin, mode="session" if kind == "session_video" else "coach",
                          brand=t.brand_name, accent=t.accent_color, player=p.name, is_mock=info.get("is_mock", False),
-                         balls=info.get("balls", {}), progress=lambda val, msg: jc.progress(val, msg))
+                         balls=info.get("balls", {}), progress=lambda val, msg: jc.progress(val, msg),
+                         mirror=mirror)
         else:
             jc.progress(0.2, "Standbilder für den Report …")
-            stills = report_stills(a, v, t, track, info, ev)
+            stills = report_stills(a, v, t, track, info, ev, mirror=mirror)
             jc.progress(0.6, "PDF wird erstellt …")
             pdf = build_report(evaluation=ev, player=p.name, sport=plugin.name, brand=t.brand_name,
                                accent=t.accent_color, date=datetime.fromtimestamp(a.created_at), stills=stills,
                                is_mock=info.get("is_mock", False), perspective=v.perspective,
+                               role_model=pros.compare(p, ev, plugin, a.tenant_id), handedness=p.handedness,
+                               mirrored=mirror,
                                fmt=lambda mid, val: plugin.metric(mid).fmt(val))
             st.save_bytes(key, pdf)
         _set_export(export_id, status="done", storage_key=key)
@@ -237,7 +242,7 @@ def _export_job(jc: JobContext, export_id: str) -> None:
         raise
 
 
-def report_stills(a, v, t, track: PoseTrack, info: dict, ev: dict) -> list[tuple[str, bytes]]:
+def report_stills(a, v, t, track: PoseTrack, info: dict, ev: dict, mirror: bool = False) -> list[tuple[str, bytes]]:
     plugin = get_sport(a.sport)
     segs = segments_from_info(info)
     best = ev.get("best_swing") or (ev["swings"][0] if ev.get("swings") else None)
@@ -247,13 +252,17 @@ def report_stills(a, v, t, track: PoseTrack, info: dict, ev: dict) -> list[tuple
     calib = calibration_from_info(info)
     frames = video_io.read_frames(get_storage().local_path(v.proxy_key),
                                   [sgm.events[e] for e in plugin.still_events])
+    balls = info.get("balls", {})
+    if mirror:
+        track, balls = track.mirrored(), mirror_balls(balls)
+        frames = {k: (cv2.flip(f, 1) if f is not None else None) for k, f in frames.items()}
     crop = person_crop(track, range(sgm.events["address"], sgm.events["end"] + 1), 3 / 4)
     out = []
     for e in plugin.still_events:
         fr = frames.get(sgm.events[e])
         if fr is None:
             continue
-        img = render_still(fr, track, sgm.events[e], sgm.events, calib.px_per_cm, info["balls"].get(str(sgm.index)),
+        img = render_still(fr, track, sgm.events[e], sgm.events, calib.px_per_cm, balls.get(str(sgm.index)),
                            hex_to_bgr(t.accent_color), None, target_h=720, crop=crop)
         out.append((plugin.event_labels.get(e, e), to_jpeg(img, 85)))
     return out
