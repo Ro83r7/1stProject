@@ -1,0 +1,145 @@
+"""PoseTrack: vollständige, interpolierte Zeitreihe aller Landmarks + Schläger/Ball – sportartneutral."""
+from __future__ import annotations
+
+import io
+import warnings
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .pose.base import (L_ANKLE, L_EAR, L_HIP, L_INDEX, L_KNEE, L_SHOULDER, L_WRIST, N_LANDMARKS, R_ANKLE,
+                        R_EAR, R_HIP, R_INDEX, R_KNEE, R_SHOULDER, R_WRIST, VideoMeta)
+
+
+def interpolate_nan(arr: np.ndarray, max_gap: int) -> np.ndarray:
+    """Lineare Interpolation über die Zeitachse (axis 0), nur für Lücken ≤ max_gap Frames."""
+    out = arr.copy()
+    flat = out.reshape(out.shape[0], -1)
+    t = np.arange(flat.shape[0])
+    for c in range(flat.shape[1]):
+        col = flat[:, c]
+        good = ~np.isnan(col)
+        if good.sum() < 2:
+            continue
+        filled = np.interp(t, t[good], col[good])
+        # Lücken > max_gap und Ränder ohne Daten wieder auf NaN setzen
+        idx = np.where(good)[0]
+        mask = np.zeros_like(good)
+        mask[idx[0]: idx[-1] + 1] = True
+        gaps = np.diff(idx)
+        for a, g in zip(idx[:-1], gaps):
+            if g > max_gap:
+                mask[a + 1: a + g] = False
+        col[mask] = filled[mask]
+        flat[:, c] = col
+    return out
+
+
+def smooth(arr: np.ndarray, window: int) -> np.ndarray:
+    """Zentrierter gleitender Mittelwert über axis 0, NaN-tolerant."""
+    if window <= 1:
+        return arr.copy()
+    k = window
+    pad = k // 2
+    a = np.nan_to_num(arr, nan=0.0)
+    w = (~np.isnan(arr)).astype(np.float64)
+    shape = (arr.shape[0] + 2 * pad,) + arr.shape[1:]
+    ap, wp = np.zeros(shape), np.zeros(shape)
+    ap[pad: pad + arr.shape[0]], wp[pad: pad + arr.shape[0]] = a, w
+    cs_a, cs_w = np.cumsum(ap, axis=0), np.cumsum(wp, axis=0)
+    cs_a = np.concatenate([np.zeros((1,) + arr.shape[1:]), cs_a])
+    cs_w = np.concatenate([np.zeros((1,) + arr.shape[1:]), cs_w])
+    s_a, s_w = cs_a[k:] - cs_a[:-k], cs_w[k:] - cs_w[:-k]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        res = s_a / s_w
+    res = res[: arr.shape[0]]
+    res[np.isnan(arr)] = np.nan
+    return res
+
+
+@dataclass
+class PoseTrack:
+    meta: VideoMeta
+    lm: np.ndarray          # (F, 33, 4) normierte Bildkoordinaten, NaN = keine Daten
+    world: np.ndarray       # (F, 33, 3)
+    detected: np.ndarray    # (F,) bool – Frame wurde tatsächlich analysiert & Pose gefunden
+    analyzed: np.ndarray    # (F,) bool – Frame wurde analysiert (mit/ohne Treffer)
+    club: np.ndarray = field(default=None)  # (F, 4) gx, gy, hx, hy normiert
+    club_src: np.ndarray = field(default=None)  # (F,) 0=keine, 1=Heuristik, 2=Bilderkennung
+
+    # ---------- Konstruktion ----------
+    @classmethod
+    def empty(cls, meta: VideoMeta) -> "PoseTrack":
+        F = meta.frame_count
+        return cls(meta=meta,
+                   lm=np.full((F, N_LANDMARKS, 4), np.nan, dtype=np.float32),
+                   world=np.full((F, N_LANDMARKS, 3), np.nan, dtype=np.float32),
+                   detected=np.zeros(F, dtype=bool), analyzed=np.zeros(F, dtype=bool),
+                   club=np.full((F, 4), np.nan, dtype=np.float32), club_src=np.zeros(F, dtype=np.int8))
+
+    def filled(self, max_gap_s: float = 0.5, smooth_window: int = 3) -> "PoseTrack":
+        """Interpolierte + geglättete Kopie (Grundlage für Metriken & Rendering)."""
+        gap = max(2, int(round(max_gap_s * self.meta.fps)))
+        lm = interpolate_nan(self.lm, gap)
+        world = interpolate_nan(self.world, gap)
+        if smooth_window > 1:
+            lm[..., :3] = smooth(lm[..., :3], smooth_window)
+            world = smooth(world, smooth_window)
+        club = interpolate_nan(self.club, gap) if self.club is not None else None
+        return PoseTrack(self.meta, lm.astype(np.float32), world.astype(np.float32), self.detected,
+                         self.analyzed, club, self.club_src)
+
+    # ---------- Persistenz ----------
+    def to_bytes(self) -> bytes:
+        buf = io.BytesIO()
+        np.savez_compressed(buf, lm=self.lm, world=self.world, detected=self.detected, analyzed=self.analyzed,
+                            club=self.club, club_src=self.club_src,
+                            meta=np.array([self.meta.fps, self.meta.frame_count, self.meta.width,
+                                           self.meta.height]))
+        return buf.getvalue()
+
+    @classmethod
+    def from_bytes(cls, data: bytes) -> "PoseTrack":
+        z = np.load(io.BytesIO(data))
+        m = z["meta"]
+        meta = VideoMeta(float(m[0]), int(m[1]), int(m[2]), int(m[3]))
+        return cls(meta, z["lm"], z["world"], z["detected"], z["analyzed"], z["club"], z["club_src"])
+
+    # ---------- Hilfen (Pixelkoordinaten) ----------
+    @property
+    def F(self) -> int:
+        return self.lm.shape[0]
+
+    def px(self, idx: int | np.ndarray) -> np.ndarray:
+        """Landmark(s) in Pixeln: (F, 2) bzw. (2,)"""
+        p = self.lm[:, idx, :2] if isinstance(idx, int) else self.lm[:, idx, :2]
+        return p * np.array([self.meta.width, self.meta.height])
+
+    def mid_px(self, a: int, b: int) -> np.ndarray:
+        return (self.px(a) + self.px(b)) / 2
+
+    def hands_px(self) -> np.ndarray:
+        """Griffpunkt ≈ Mittel aus Handgelenken und Zeigefingern."""
+        pts = np.stack([self.px(i) for i in (L_WRIST, R_WRIST, L_INDEX, R_INDEX)])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            return np.nanmean(pts, axis=0)
+
+    def shoulders_px(self) -> np.ndarray:
+        return self.mid_px(L_SHOULDER, R_SHOULDER)
+
+    def hips_px(self) -> np.ndarray:
+        return self.mid_px(L_HIP, R_HIP)
+
+    def head_px(self) -> np.ndarray:
+        return self.mid_px(L_EAR, R_EAR)
+
+    def leg_len_px(self) -> np.ndarray:
+        def seg(a, b):
+            return np.linalg.norm(self.px(a) - self.px(b), axis=-1)
+        left = seg(L_HIP, L_KNEE) + seg(L_KNEE, L_ANKLE)
+        right = seg(R_HIP, R_KNEE) + seg(R_KNEE, R_ANKLE)
+        return np.fmax(left, right)
+
+    def torso_len_px(self) -> np.ndarray:
+        return np.linalg.norm(self.shoulders_px() - self.hips_px(), axis=-1)

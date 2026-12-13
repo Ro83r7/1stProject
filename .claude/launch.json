@@ -4,20 +4,46 @@
     {
       "name": "golf-speed",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8765", "--directory", "golf-speed"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--directory",
+        "golf-speed"
+      ],
       "port": 8765
     },
     {
       "name": "fit-lab",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8766", "--directory", "fit-lab"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8766",
+        "--directory",
+        "fit-lab"
+      ],
       "port": 8766
     },
     {
       "name": "day-lab",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8767", "--directory", "day-lab"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8767",
+        "--directory",
+        "day-lab"
+      ],
       "port": 8767
+    },
+    {
+      "name": "swing-lab",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "swing-lab/start.sh"
+      ],
+      "port": 8000
     }
   ]
 }

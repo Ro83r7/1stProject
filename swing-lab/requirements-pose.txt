@@ -1,0 +1,2 @@
+# Optional, aber empfohlen: echtes Pose-Tracking. Fehlt es, läuft die App im MOCK-Tracking.
+mediapipe>=0.10.14

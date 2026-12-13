@@ -1,0 +1,10 @@
+# Swing Lab – Phase 1 (MVP) – Kern-Abhängigkeiten
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+sqlmodel>=0.0.16
+numpy>=1.26
+opencv-python-headless>=4.9
+pillow>=10.1
+reportlab>=4.0
+imageio-ffmpeg>=0.5     # liefert ein ffmpeg-Binary mit (H.264) – kein Homebrew nötig

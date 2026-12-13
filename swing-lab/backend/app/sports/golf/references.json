@@ -1,0 +1,34 @@
+{
+  "sport": "golf",
+  "version": "2026-12-mvp-1",
+  "label": "Gute Spieler / Tour-Niveau (Erwachsene)",
+  "disclaimer": "Orientierungswerte aus Lehr- und Fachliteratur, im MVP lokal gepflegt und pro Mandant überschreibbar. Werte schwanken je nach Schläger, Körperbau und Stil. Keine medizinische Beratung.",
+  "verified": false,
+  "sources": {
+    "tour_tempo": {
+      "title": "Novosel, J. & Garrity, J. (2004): Tour Tempo – Golf's Last Secret Finally Revealed",
+      "note": "Tour-Spieler schwingen mit einem Rückschwung-zu-Abschwung-Verhältnis von etwa 3:1 (z. B. 24/8 Frames bei 30 fps)."
+    },
+    "x_factor": {
+      "title": "McLean, J.: X-Factor-Konzept (Golf Magazine, 1992) und Folgeliteratur",
+      "note": "Klassisches Leitbild am Top: Schultern ca. 90°, Hüfte ca. 45° gedreht."
+    },
+    "tpi": {
+      "title": "Titleist Performance Institute (TPI): Swing Characteristics – Loss of Posture, Early Extension, Sway",
+      "note": "Wirbelsäulenwinkel bis zum Treffmoment halten; seitliches Ausweichen von Kopf/Hüfte vermeiden."
+    },
+    "coach_default": {
+      "title": "Coach-Richtwert (MVP-Default)",
+      "note": "Konservativer Startwert – in den Einstellungen/Referenzdatei des Mandanten an eigene Daten anpassen."
+    }
+  },
+  "metrics": {
+    "spine_angle":   {"pro": 38,  "green": [30, 45],   "yellow": [24, 52],  "sources": ["tpi", "coach_default"]},
+    "spine_change":  {"pro": 3,   "green": [0, 5],     "yellow": [0, 10],   "sources": ["tpi", "coach_default"]},
+    "knee_flex":     {"pro": 22,  "green": [15, 30],   "yellow": [9, 38],   "sources": ["coach_default"]},
+    "head_move":     {"pro": 4,   "green": [0, 6],     "yellow": [0, 12],   "sources": ["tpi", "coach_default"]},
+    "hip_turn":      {"pro": 45,  "green": [37, 55],   "yellow": [28, 65],  "sources": ["x_factor"]},
+    "shoulder_turn": {"pro": 90,  "green": [80, 105],  "yellow": [65, 115], "sources": ["x_factor"]},
+    "tempo_ratio":   {"pro": 3.0, "green": [2.7, 3.3], "yellow": [2.3, 3.8], "sources": ["tour_tempo"]}
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "tempo_ratio": {
+    "low": [
+      {"id": "count-1234", "name": "Zähl-Rhythmus 1-2-3-4", "how": "Zähl beim Rückschwung leise „eins, zwei, drei“ und triff den Ball bei „vier“.", "reps": "3 × 10 Schwünge, an 4 Tagen"},
+      {"id": "slow-motion", "name": "Zeitlupen-Rückschwung", "how": "Schwing so langsam zurück, als wärst du in Zeitlupe. Danach normal durchschwingen.", "reps": "2 × 10 Schwünge, an 3 Tagen"}
+    ],
+    "high": [
+      {"id": "swoosh", "name": "Swoosh-Drill", "how": "Dreh den Schläger um und halte ihn am Kopf. Schwing ohne Pause oben – das „Swoosh“ soll unten beim Ball am lautesten sein.", "reps": "3 × 8 Schwünge, an 4 Tagen"},
+      {"id": "count-1234", "name": "Zähl-Rhythmus 1-2-3-4", "how": "Zähl beim Rückschwung leise „eins, zwei, drei“ und triff den Ball bei „vier“ – ohne oben zu warten.", "reps": "3 × 10 Schwünge, an 4 Tagen"}
+    ]
+  },
+  "head_move": {
+    "high": [
+      {"id": "shadow", "name": "Schatten-Drill", "how": "Stell dich so, dass die Sonne hinter dir steht. Leg einen Ball auf den Schatten deines Kopfes. Beim Schwingen bleibt der Schatten auf dem Ball.", "reps": "3 × 10 langsame Schwünge, an 3 Tagen"},
+      {"id": "mirror-head", "name": "Spiegel-Drill", "how": "Schwing langsam vor einem Spiegel. Klebe einen Zettel auf Höhe deines Kopfes – der Kopf bleibt beim Zettel.", "reps": "2 × 10 Schwünge, an 4 Tagen"}
+    ]
+  },
+  "spine_change": {
+    "high": [
+      {"id": "wall-butt", "name": "Po-an-der-Wand-Drill", "how": "Stell dich mit dem Po leicht an eine Wand (ohne Schläger, Arme vor der Brust gekreuzt). Dreh dich hin und her – dein Po berührt die Wand bis zum Treffmoment.", "reps": "3 × 10 Wiederholungen, an 4 Tagen"},
+      {"id": "chair", "name": "Stuhl-Drill", "how": "Stell einen Stuhl hinter dich, sodass dein Po ihn beim Ansprechen gerade berührt. Halte den Kontakt, bis du den Ball getroffen hast.", "reps": "3 × 8 Schwünge, an 3 Tagen"}
+    ]
+  },
+  "spine_angle": {
+    "low": [
+      {"id": "club-spine", "name": "Schläger-am-Rücken-Drill", "how": "Halte einen Schläger hinten an den Rücken: Er berührt Hinterkopf, Schulterblätter und Po. Kipp aus der Hüfte nach vorn, bis du den Ball siehst – der Schläger bleibt dran.", "reps": "3 × 10 Haltungs-Wiederholungen, an 4 Tagen"}
+    ],
+    "high": [
+      {"id": "club-spine", "name": "Schläger-am-Rücken-Drill", "how": "Halte einen Schläger hinten an den Rücken (Hinterkopf, Schulterblätter, Po). Kipp nur so weit nach vorn, dass du noch gerade stehst und die Arme locker hängen.", "reps": "3 × 10 Haltungs-Wiederholungen, an 4 Tagen"}
+    ]
+  },
+  "knee_flex": {
+    "low": [
+      {"id": "jump-land", "name": "Sprung-Landung-Drill", "how": "Mach einen kleinen Sprung und lande weich. So locker gebeugt sollen deine Knie beim Ansprechen sein.", "reps": "3 × 5 Sprünge vor jeder Übungseinheit"}
+    ],
+    "high": [
+      {"id": "tall-knees", "name": "Groß-und-locker-Drill", "how": "Stell dich gerade hin, dann beuge die Knie nur ein kleines bisschen – so, als würdest du gleich loslaufen, nicht als ob du dich hinsetzt.", "reps": "3 × 10 Haltungs-Wiederholungen, an 3 Tagen"}
+    ]
+  },
+  "hip_turn": {
+    "low": [
+      {"id": "club-hips", "name": "Schläger-auf-der-Hüfte", "how": "Halte einen Schläger quer vor deiner Hüfte. Dreh dich zurück, bis das Schlägerende auf den Ball zeigt.", "reps": "3 × 10 Drehungen, an 4 Tagen"}
+    ],
+    "high": [
+      {"id": "square-foot", "name": "Gerader-Fuß-Drill", "how": "Stell deinen hinteren Fuß ganz gerade (Zehen zeigen nach vorn). Das bremst die Hüfte – die Schultern drehen trotzdem weit.", "reps": "3 × 10 Schwünge, an 3 Tagen"}
+    ]
+  },
+  "shoulder_turn": {
+    "low": [
+      {"id": "club-chest", "name": "Schläger-über-der-Brust", "how": "Leg einen Schläger quer über deine Brust und halte ihn mit beiden Händen. Dreh dich zurück, bis dein Rücken zum Ziel zeigt.", "reps": "3 × 10 Drehungen, an 4 Tagen"}
+    ],
+    "high": [
+      {"id": "three-quarter", "name": "Dreiviertel-Schwung", "how": "Schwing nur so weit zurück, bis deine Hände auf Schulterhöhe sind („9 Uhr“). Spür, wie kontrolliert sich das anfühlt.", "reps": "3 × 10 Schwünge, an 3 Tagen"}
+    ]
+  },
+  "_general": [
+    {"id": "routine", "name": "Meine Schlag-Routine", "how": "Vor jedem Schlag gleich: hinter den Ball stellen, Ziel aussuchen, einmal tief atmen, dann schwingen.", "reps": "Bei jedem Ball – 20 Bälle pro Training"},
+    {"id": "count-1234", "name": "Zähl-Rhythmus 1-2-3-4", "how": "Zähl beim Rückschwung leise „eins, zwei, drei“ und triff den Ball bei „vier“.", "reps": "3 × 10 Schwünge, an 4 Tagen"},
+    {"id": "balance-finish", "name": "Finish-Halten", "how": "Halte nach jedem Schwung dein Finish 3 Sekunden – Bauch zum Ziel, Gewicht auf dem vorderen Fuß.", "reps": "Bei jedem Schwung – 3 Sekunden halten"}
+  ]
+}
