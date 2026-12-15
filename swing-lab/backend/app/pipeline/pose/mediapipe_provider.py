@@ -44,6 +44,7 @@ class MediaPipeProvider(PoseProvider):
         self._model = str(ensure_model())
         self._video = None
         self._image = None
+        self._seq = None
 
     def _opts(self, mode):
         return self._vision.PoseLandmarkerOptions(
@@ -79,6 +80,18 @@ class MediaPipeProvider(PoseProvider):
         assert self._video is not None and frame_rgb is not None
         return self._to_sample(self._video.detect_for_video(self._img(frame_rgb), ts_ms))
 
+    def begin_sequence(self) -> None:
+        """Eigener Landmarker im Video-Modus je Schwungfenster: zeitliches Tracking über alle Frames
+        (ruhiger als Einzelbilder, die bei jedem Frame neu ansetzen)."""
+        if self._seq is not None:
+            self._seq.close()
+        self._seq = self._vision.PoseLandmarker.create_from_options(self._opts(self._vision.RunningMode.VIDEO))
+
+    def detect_seq(self, frame_rgb, frame_idx, ts_ms):
+        if self._seq is None:
+            self.begin_sequence()
+        return self._to_sample(self._seq.detect_for_video(self._img(frame_rgb), ts_ms))
+
     def detect_single(self, frame_rgb, frame_idx):
         if self._image is None:
             self._image = self._vision.PoseLandmarker.create_from_options(
@@ -87,7 +100,7 @@ class MediaPipeProvider(PoseProvider):
         return self._to_sample(self._image.detect(self._img(frame_rgb)))
 
     def close(self) -> None:
-        for attr in ("_video", "_image"):
+        for attr in ("_video", "_image", "_seq"):
             lm = getattr(self, attr, None)
             if lm is not None:
                 try:

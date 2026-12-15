@@ -83,5 +83,12 @@ class PoseProvider(ABC):
     def detect_single(self, frame_rgb: np.ndarray | None, frame_idx: int) -> PoseSample | None:
         """Einzelbild-Erkennung für die Feinanalyse (beliebige Reihenfolge)."""
 
+    def begin_sequence(self) -> None:
+        """Startet eine neue, unabhängige Video-Sequenz (z. B. ein Schwungfenster mit voller Bildrate)."""
+
+    def detect_seq(self, frame_rgb: np.ndarray | None, frame_idx: int, ts_ms: int) -> PoseSample | None:
+        """Erkennung innerhalb der mit :meth:`begin_sequence` gestarteten Sequenz (zeitliches Tracking)."""
+        return self.detect_single(frame_rgb, frame_idx)
+
     def close(self) -> None:  # pragma: no cover – optional
         pass

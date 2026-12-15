@@ -46,6 +46,12 @@ def test_mock_swings_detected_and_measured(perspective):
         tr.lm[i], tr.world[i], tr.detected[i], tr.analyzed[i] = s.lm, s.world, True, True
     plugin = get_sport("golf")
     segs = plugin.detect_segments(tr.filled(), TrackingParams(perspective=perspective).ctx())
+    # wie die Pipeline: Schwungfenster mit voller Bildrate nachtracken
+    for a, b in plugin.refine_windows(segs, meta.fps):
+        for i in range(max(0, a), min(meta.frame_count, b + 1)):
+            s = m.detect_seq(None, i, 0)
+            tr.lm[i], tr.world[i], tr.detected[i], tr.analyzed[i] = s.lm, s.world, True, True
+    segs = plugin.detect_segments(tr.filled(), TrackingParams(perspective=perspective).ctx())
     assert len(segs) == len(m.swings)
     from app.pipeline.calibration import calibrate
     calib = calibrate(tr.filled(), 180.0)

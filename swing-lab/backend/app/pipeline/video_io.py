@@ -96,6 +96,23 @@ def iter_frames(path: Path) -> Iterator[tuple[int, np.ndarray]]:
         cap.release()
 
 
+def iter_range(path: Path, start: int, stop: int) -> Iterator[tuple[int, np.ndarray]]:
+    """Liefert (index, BGR-Frame) für start ≤ index ≤ stop (springt per Seek an den Anfang)."""
+    cap = cv2.VideoCapture(str(path))
+    try:
+        start = max(0, int(start))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, start)
+        i = int(cap.get(cv2.CAP_PROP_POS_FRAMES)) or start
+        while i <= stop:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            yield i, frame
+            i += 1
+    finally:
+        cap.release()
+
+
 def read_frames(path: Path, indices: Iterable[int]) -> dict[int, np.ndarray]:
     """Liest gezielt Frames (sequenziell – robust gegenüber ungenauem Seeking)."""
     wanted = set(int(i) for i in indices)

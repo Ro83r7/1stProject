@@ -49,6 +49,37 @@ def _polyline(img, pts: np.ndarray, color, thickness, fade: bool = False):
         cv2.line(img, _pt(pts[i - 1]), _pt(pts[i]), c, thickness, cv2.LINE_AA)
 
 
+def club_arc(track: PoseTrack, a: int, b: int, sub: int = 4) -> np.ndarray:
+    """Schlägerkopf-Pfad von Frame a bis b in Pixeln, zwischen den Frames als Bogen interpoliert.
+
+    Der Schläger dreht sich um die Hände – eine gerade Linie zwischen zwei Kopfpositionen
+    (Sehne) wirkt bei schnellem Abschwung eckig. Daher Griff linear, Winkel und Länge
+    zwischen den Frames interpoliert (``sub`` Zwischenpunkte je Frame).
+    """
+    W, H = track.meta.width, track.meta.height
+    c = track.club[a: b + 1].astype(np.float64) * np.array([W, H, W, H])
+    if len(c) < 2:
+        return c[:, 2:4]
+    g, h = c[:, 0:2], c[:, 2:4]
+    v = h - g
+    th = np.arctan2(v[:, 1], v[:, 0])
+    ln = np.linalg.norm(v, axis=1)
+    pts = []
+    for i in range(len(c) - 1):
+        if np.isnan(c[i]).any() or np.isnan(c[i + 1]).any():
+            pts.append(h[i])
+            continue
+        d = (th[i + 1] - th[i] + np.pi) % (2 * np.pi) - np.pi
+        for k in range(sub):
+            t = k / sub
+            gg = g[i] + (g[i + 1] - g[i]) * t
+            ang = th[i] + d * t
+            L = ln[i] + (ln[i + 1] - ln[i]) * t
+            pts.append(gg + L * np.array([np.cos(ang), np.sin(ang)]))
+    pts.append(h[-1])
+    return np.array(pts)
+
+
 def draw_overlay(img: np.ndarray, track: PoseTrack, f: int, view: View, accent_bgr=(122, 181, 31),
                  seg_events: dict | None = None, ball: dict | None = None, px_per_cm: float | None = None,
                  head_tol_cm: float = 6.0, show_labels: bool = True, line_scale: float = 1.0) -> None:
@@ -68,8 +99,7 @@ def draw_overlay(img: np.ndarray, track: PoseTrack, f: int, view: View, accent_b
     if f > start:
         _polyline(img, view.map(hands_all[start: f + 1]), accent_bgr, t + 1, fade=True)
         if track.club is not None:
-            heads = track.club[start: f + 1, 2:4] * np.array([W, H])
-            _polyline(img, view.map(heads), YELLOW, max(1, t - 1), fade=True)
+            _polyline(img, view.map(club_arc(track, start, f)), YELLOW, max(1, t - 1), fade=True)
 
     # Kopf-Referenzkreis (Position beim Ansprechen)
     if seg_events and px_per_cm:

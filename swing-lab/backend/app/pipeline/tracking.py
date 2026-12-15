@@ -17,12 +17,13 @@ import numpy as np
 
 from ..sports.base import AnalysisContext, Segment, SportPlugin
 from .calibration import LEG_FRACTION, Calibration, calibrate
-from .objects.club_ball import (BALL_RADIUS_CM, detect_ball, heuristic_club, refine_club_from_image,
-                                 smooth_club)
+from .objects.club_ball import (BALL_RADIUS_CM, CLUB_LEN_FRACTION, detect_ball, fuse_club, heuristic_club,
+                                 shaft_candidates, track_club,
+                                 refine_club_from_image, takeaway_from_image)
 from .pose.base import TRACKED_JOINTS, PoseSample, VideoMeta
 from .pose.registry import get_provider
 from .track import PoseTrack
-from .video_io import iter_frames, read_frames
+from .video_io import iter_frames, iter_range, read_frames
 
 Progress = Callable[[float, str], None]
 
@@ -77,6 +78,75 @@ class _ClubHelper:
         t.club_src[i] = src
 
 
+def _refine_takeaways(proxy: Path, segs: list[Segment], track: PoseTrack, body_px: float) -> None:
+    """Rückschwung-Start aus der Bildbewegung am Schlägerkopf statt aus der (anfangs sehr langsamen)
+    Handbewegung. Ändert ``segs`` in-place; ohne klares Signal bleibt die Hand-basierte Schätzung."""
+    from ..sports.golf.phases import signals
+    fps = track.meta.fps
+    W, H = track.meta.width, track.meta.height
+    speed = signals(track)["speed"]
+    r = max(12, int(0.06 * body_px))
+    for seg in segs:
+        e = seg.events
+        take_h, top = e["takeaway"], e["top"]
+        rise = next((f for f in range(max(0, take_h - int(0.5 * fps)), top) if speed[f] >= 1.5), None)
+        if rise is None or track.club is None:
+            continue
+        a = max(0, take_h - int(0.6 * fps))
+        head = track.club[max(0, a), 2:4].astype(float) * np.array([W, H])
+        if np.isnan(head).any():
+            continue
+        lo = max(0, rise - int(1.2 * fps))
+        found = takeaway_from_image(iter_range(proxy, lo, rise), head, r, lo, rise, fps)
+        if found is None or not (take_h - int(0.6 * fps) <= found < rise):
+            continue
+        if found != take_h:
+            e["takeaway"] = found
+            e["address"] = max(0, found - int(0.1 * fps))
+            seg.notes.append("Rückschwung-Start aus der Bewegung am Schlägerkopf bestimmt")
+
+
+def _track_shaft(proxy: Path, segs: list[Segment], plugin: SportPlugin, filled: PoseTrack, track: PoseTrack,
+                 body_px: float, params: TrackingParams) -> dict:
+    """Schaftlinien je Frame in den Schwung-Fenstern suchen (am geglätteten Griff) und zeitlich optimieren.
+
+    Ersetzt in den Fenstern die Arm-Schätzung, die den gehaltenen Handgelenkwinkel im Abschwung nicht kennt.
+    """
+    meta = track.meta
+    W, H = meta.width, meta.height
+    wins = _merge_windows(plugin.refine_windows(segs, meta.fps), meta.frame_count)
+    L = CLUB_LEN_FRACTION * body_px
+    hands = filled.hands_px()
+    lm = filled.lm[:, :, :2] * np.array([W, H])
+    cands: dict[int, list] = {}
+    for a, b in wins:
+        for f, fr in iter_range(proxy, a, b + 1):
+            if np.isnan(hands[f]).any():
+                continue
+            cands[f] = shaft_candidates(fr, hands[f], L, [lm[f, 13], lm[f, 14]])
+    club, info = track_club(filled, cands, body_px, params.handedness, params.perspective, wins)
+    if club is not None:
+        for a, b in wins:
+            seg = club[a: b + 1]
+            ok = np.isfinite(seg).all(axis=1)
+            track.club[a: b + 1][ok] = seg[ok]
+            track.club_src[a: b + 1][ok] = 3
+    info["windows"] = [[int(a), int(b)] for a, b in wins]
+    return info
+
+
+def _merge_windows(wins: list[tuple[int, int]], F: int) -> list[tuple[int, int]]:
+    out: list[list[int]] = []
+    for a, b in sorted((max(0, a), min(F - 1, b)) for a, b in wins):
+        if b < a:
+            continue
+        if out and a <= out[-1][1] + 1:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [(a, b) for a, b in out]
+
+
 def _store(track: PoseTrack, i: int, s: PoseSample | None) -> None:
     track.analyzed[i] = True
     if s is not None:
@@ -115,30 +185,55 @@ def run_tracking(proxy: Path, meta: VideoMeta, params: TrackingParams, plugin: S
         filled = track.filled()
         segs = plugin.detect_segments(filled, ctx)
 
-        # Feinanalyse: Schlüsselphasen mit voller Bildrate
+        # Dichte-Durchlauf: jeder Schwung mit voller Bildrate, im Video-Modus (zeitliches Tracking).
+        # Ersetzt die frühere Einzelbild-Feinanalyse, deren Werte zwischen den Video-Frames sprangen.
         refined = 0
         if params.refine_key_phases and step > 1 and segs:
-            want = set()
-            for a, b in plugin.refine_windows(segs, meta.fps):
-                want.update(f for f in range(max(0, a), min(F, b + 1)) if not track.analyzed[f])
-            if want:
-                progress(0.68, f"Feinanalyse Schlüsselphasen ({len(want)} Frames) …")
-                frames = read_frames(proxy, want) if not provider.is_mock else {f: None for f in want}
-                for f in sorted(frames):
-                    fr = frames[f]
-                    rgb = cv2.cvtColor(fr, cv2.COLOR_BGR2RGB) if fr is not None else None
-                    s = provider.detect_single(rgb, f)
-                    _store(track, f, s)
-                    if s is not None:
-                        club.update(f, fr)
-                    refined += 1
-                filled = track.filled()
-                segs = plugin.detect_segments(filled, ctx)
+            wins = _merge_windows(plugin.refine_windows(segs, meta.fps), F)
+            total = sum(b - a + 1 for a, b in wins)
+            progress(0.66, f"Schwünge mit voller Bildrate ({total} Frames) …")
+            starts = {a for a, _ in wins}
+            inside = np.zeros(F, bool)
+            for a, b in wins:
+                inside[a: b + 1] = True
+            frames = ((f, None) for f in range(F) if inside[f]) if provider.is_mock else iter_frames(proxy)
+            for f, fr in frames:
+                if f >= F:
+                    break
+                if not inside[f]:
+                    continue
+                if f in starts:
+                    provider.begin_sequence()
+                rgb = cv2.cvtColor(fr, cv2.COLOR_BGR2RGB) if fr is not None else None
+                s = provider.detect_seq(rgb, f, int(round(f * 1000.0 / meta.fps)))
+                _store(track, f, s)
+                if s is not None:
+                    club.update(f, fr)
+                else:
+                    track.lm[f] = np.nan
+                    track.world[f] = np.nan
+                    track.detected[f] = False
+                refined += 1
+                if refined % 60 == 0:
+                    progress(0.66 + 0.14 * refined / max(total, 1), f"Volle Bildrate … {refined}/{total}")
+            filled = track.filled()
+            segs = plugin.detect_segments(filled, ctx)
     finally:
         provider.close()
 
-    smooth_club(track.club, track.analyzed, meta.width, meta.height)
+    # Schläger: Bildbeobachtungen als geglätteter Winkel-Versatz zur Arm-Schätzung (ruhiger Pfad)
     filled = track.filled()
+    track.club = fuse_club(filled, track.club, track.club_src, club.body_px(), params.handedness,
+                           params.perspective)
+    filled = track.filled()
+    club_info: dict = {"method": "Arm-Schätzung + Bild-Linien (Kalman)"}
+    if not provider.is_mock and segs and params.club_from_image:
+        progress(0.78, "Schläger-Schaft in den Schwüngen verfolgen …")
+        club_info = _track_shaft(proxy, segs, plugin, filled, track, club.body_px(), params)
+        filled = track.filled()
+    if not provider.is_mock and segs:
+        progress(0.8, "Rückschwung-Start am Schlägerkopf prüfen …")
+        _refine_takeaways(proxy, segs, filled, club.body_px())
     progress(0.8, "Kalibrierung, Schläger & Ball …")
     addr_frames = np.array([f for s in segs for f in range(max(0, s.events["address"] - 5),
                                                              s.events["takeaway"] + 1)], dtype=int)
@@ -188,12 +283,16 @@ def run_tracking(proxy: Path, meta: VideoMeta, params: TrackingParams, plugin: S
         "analyzed_frames": analyzed,
         "detected_frames": detected,
         "refined_frames": refined,
+        "dense_frames": refined,
+        "smoothing": {"method": "Seitentausch-Korrektur, Knochenlängen-Check, Kalman-RTS-Glätter",
+                      **getattr(filled, "smoothing_info", {})},
         "detection_rate": round(rate, 3),
         "joint_visibility": joint_q,
         "club": {
             "method": "Bildanalyse (Hough-Linien) mit Heuristik-Fallback" if params.club_from_image
             else "Heuristik (Führungsarm + Handgelenkwinkel)",
             "image_detected_share": round(float((club_src == 2).mean()) if len(club_src) else 0.0, 2),
+            "shaft_tracking": club_info,
             "is_estimate": True,
         },
         "segments": [s.to_dict() for s in segs],

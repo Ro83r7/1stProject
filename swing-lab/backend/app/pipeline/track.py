@@ -74,7 +74,7 @@ class PoseTrack:
     detected: np.ndarray    # (F,) bool – Frame wurde tatsächlich analysiert & Pose gefunden
     analyzed: np.ndarray    # (F,) bool – Frame wurde analysiert (mit/ohne Treffer)
     club: np.ndarray = field(default=None)  # (F, 4) gx, gy, hx, hy normiert
-    club_src: np.ndarray = field(default=None)  # (F,) 0=keine, 1=Heuristik, 2=Bilderkennung
+    club_src: np.ndarray = field(default=None)  # (F,) 0=keine, 1=Heuristik, 2=Bilderkennung, 3=Schaft-Tracking (geglättet)
 
     # ---------- Konstruktion ----------
     @classmethod
@@ -87,16 +87,44 @@ class PoseTrack:
                    club=np.full((F, 4), np.nan, dtype=np.float32), club_src=np.zeros(F, dtype=np.int8))
 
     def filled(self, max_gap_s: float = 0.5, smooth_window: int = 3) -> "PoseTrack":
-        """Interpolierte + geglättete Kopie (Grundlage für Metriken & Rendering)."""
+        """Geglättete, lückengefüllte Kopie (Grundlage für Metriken & Rendering).
+
+        Seitentausch-Korrektur, Knochenlängen-Plausibilität und Kalman-RTS-Glättung
+        (siehe ``smoothing.py``). Ergebnis wird am Objekt zwischengespeichert.
+        """
         gap = max(2, int(round(max_gap_s * self.meta.fps)))
-        lm = interpolate_nan(self.lm, gap)
-        world = interpolate_nan(self.world, gap)
-        if smooth_window > 1:
-            lm[..., :3] = smooth(lm[..., :3], smooth_window)
-            world = smooth(world, smooth_window)
         club = interpolate_nan(self.club, gap) if self.club is not None else None
-        return PoseTrack(self.meta, lm.astype(np.float32), world.astype(np.float32), self.detected,
-                         self.analyzed, club, self.club_src)
+        if getattr(self, "is_smoothed", False):
+            out = PoseTrack(self.meta, self.lm, self.world, self.detected, self.analyzed, club, self.club_src)
+            out.is_smoothed = True
+            out.smoothing_info = getattr(self, "smoothing_info", {})
+            return out
+        key = self._fingerprint(max_gap_s)
+        cached = getattr(self, "_filled_cache", None)
+        if cached is not None and cached[0] == key:
+            out = PoseTrack(self.meta, cached[1].lm, cached[1].world, self.detected, self.analyzed, club,
+                            self.club_src)
+            out.is_smoothed = True
+            out.smoothing_info = cached[1].smoothing_info
+            return out
+        from .smoothing import smooth_pose
+        torso = float(np.nanmedian(self.torso_len_px())) if np.isfinite(self.torso_len_px()).any() else 0.0
+        if self.detected.sum() < 3 or not torso:
+            lm = interpolate_nan(self.lm, gap)
+            world = interpolate_nan(self.world, gap)
+            info = {}
+        else:
+            lm, world, info = smooth_pose(self.lm, self.world, self.detected, self.meta.fps, gap, torso,
+                                          self.meta.width, self.meta.height)
+        out = PoseTrack(self.meta, lm.astype(np.float32), world.astype(np.float32), self.detected,
+                        self.analyzed, club, self.club_src)
+        out.smoothing_info = info
+        out.is_smoothed = True
+        self._filled_cache = (key, out)
+        return out
+
+    def _fingerprint(self, max_gap_s: float) -> tuple:
+        return (max_gap_s, int(self.detected.sum()), float(np.nansum(self.lm[..., :2])))
 
     def mirrored(self) -> "PoseTrack":
         """Spiegelung an der Hochachse (Bild links ↔ rechts, linke ↔ rechte Körperseite).
@@ -113,13 +141,16 @@ class PoseTrack:
             club = self.club.copy()
             club[:, 0] = 1.0 - club[:, 0]
             club[:, 2] = 1.0 - club[:, 2]
-        return PoseTrack(self.meta, lm, world, self.detected, self.analyzed, club, self.club_src)
+        out = PoseTrack(self.meta, lm, world, self.detected, self.analyzed, club, self.club_src)
+        out.is_smoothed = getattr(self, "is_smoothed", False)  # Spiegeln braucht keine neue Glättung
+        return out
 
     # ---------- Persistenz ----------
     def to_bytes(self) -> bytes:
         buf = io.BytesIO()
         np.savez_compressed(buf, lm=self.lm, world=self.world, detected=self.detected, analyzed=self.analyzed,
                             club=self.club, club_src=self.club_src,
+                            smoothed=np.array([bool(getattr(self, "is_smoothed", False))]),
                             meta=np.array([self.meta.fps, self.meta.frame_count, self.meta.width,
                                            self.meta.height]))
         return buf.getvalue()
@@ -129,7 +160,9 @@ class PoseTrack:
         z = np.load(io.BytesIO(data))
         m = z["meta"]
         meta = VideoMeta(float(m[0]), int(m[1]), int(m[2]), int(m[3]))
-        return cls(meta, z["lm"], z["world"], z["detected"], z["analyzed"], z["club"], z["club_src"])
+        t = cls(meta, z["lm"], z["world"], z["detected"], z["analyzed"], z["club"], z["club_src"])
+        t.is_smoothed = bool(z["smoothed"][0]) if "smoothed" in z.files else False
+        return t
 
     # ---------- Hilfen (Pixelkoordinaten) ----------
     @property
@@ -145,11 +178,19 @@ class PoseTrack:
         return (self.px(a) + self.px(b)) / 2
 
     def hands_px(self) -> np.ndarray:
-        """Griffpunkt ≈ Mittel aus Handgelenken und Zeigefingern."""
-        pts = np.stack([self.px(i) for i in (L_WRIST, R_WRIST, L_INDEX, R_INDEX)])
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            return np.nanmean(pts, axis=0)
+        """Griffpunkt ≈ nach Sichtbarkeit gewichtetes Mittel aus Handgelenken und Zeigefingern.
+
+        Die verdeckte hintere Hand ist oft ungenau – die gut sichtbare Führungshand zählt mehr.
+        """
+        ids = (L_WRIST, R_WRIST, L_INDEX, R_INDEX)
+        pts = np.stack([self.px(i) for i in ids])                       # (4, F, 2)
+        vis = np.stack([self.lm[:, i, 3] for i in ids])                 # (4, F)
+        w = np.clip(np.nan_to_num(vis, nan=0.0), 0.05, 1.0) ** 2
+        w = np.where(np.isfinite(pts).all(axis=2), w, 0.0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            out = np.nansum(pts * w[..., None], axis=0) / w.sum(axis=0)[:, None]
+        out[w.sum(axis=0) == 0] = np.nan
+        return out
 
     def shoulders_px(self) -> np.ndarray:
         return self.mid_px(L_SHOULDER, R_SHOULDER)

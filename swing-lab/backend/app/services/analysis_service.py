@@ -108,7 +108,8 @@ def _tracking_job(jc: JobContext, analysis_id: str) -> None:
         params = params_of(a, v)
         track, info = run_tracking(st.local_path(v.proxy_key), meta, params, plugin,
                                    lambda val, msg: jc.progress(val, msg))
-        st.save_bytes(akey(a, "track.npz"), track.to_bytes())
+        st.save_bytes(akey(a, "track.npz"), track.to_bytes())                 # Rohdaten
+        st.save_bytes(akey(a, "track_smooth.npz"), track.filled().to_bytes())  # geglättet (einmalig)
         jc.progress(0.88, "Kontroll-Standbilder …")
         info["stills"] = render_review_stills(a, v, t, track.filled(), info)
         save_json(akey(a, "tracking.json"), info)
@@ -161,7 +162,9 @@ def start_evaluation(analysis_id: str, tenant_id: str) -> str:
 
 def load_track_info(a: models.Analysis) -> tuple[PoseTrack, dict]:
     st = get_storage()
-    track = PoseTrack.from_bytes(st.read_bytes(akey(a, "track.npz"))).filled()
+    sk = akey(a, "track_smooth.npz")
+    key = sk if st.exists(sk) else akey(a, "track.npz")  # ältere Analysen: Rohdaten glätten
+    track = PoseTrack.from_bytes(st.read_bytes(key)).filled()
     return track, load_json(akey(a, "tracking.json"))
 
 

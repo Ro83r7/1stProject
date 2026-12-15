@@ -177,3 +177,6 @@ class MockProvider(PoseProvider):
 
     def detect_single(self, frame_rgb, frame_idx):
         return self._sample(frame_idx)
+
+    def detect_seq(self, frame_rgb, frame_idx, ts_ms):
+        return self._sample(frame_idx)

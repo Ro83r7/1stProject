@@ -62,12 +62,8 @@ class GolfPlugin(SportPlugin):
         return phases.detect_swings(track)
 
     def refine_windows(self, segments: list[Segment], fps: float) -> list[tuple[int, int]]:
-        w = []
-        for s in segments:
-            e = s.events
-            w.append((e["takeaway"] - int(0.12 * fps), e["takeaway"] + int(0.12 * fps)))
-            w.append((e["top"] - int(0.2 * fps), e["impact"] + int(0.15 * fps)))
-        return w
+        """Ganzer Schwung (kurz vor Ansprechen bis nach dem Finish) mit voller Bildrate."""
+        return [(s.events["address"] - int(0.3 * fps), s.events["end"] + int(0.5 * fps)) for s in segments]
 
     def series(self, track: PoseTrack, calib: Calibration, ctx: AnalysisContext) -> dict[str, np.ndarray]:
         return gm.series(track, calib, ctx)
