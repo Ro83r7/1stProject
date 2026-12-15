@@ -135,6 +135,13 @@ a.btn{text-decoration:none}
 .hb{display:flex;align-items:center;gap:10px;background:var(--card2);border:0;border-radius:14px;padding:10px 12px;cursor:pointer;width:100%;text-align:left}
 .hb .e{font-size:1.2rem}.hb .n{flex:1;font-weight:800}.hb .s{font-size:.78rem;color:var(--muted);font-weight:800}
 .hb.on{background:var(--grad);color:var(--on-grad)}.hb.on .s{color:var(--on-grad);opacity:.8}
+.wfl{margin-top:10px;font-size:.88rem;color:var(--muted)}.wfl b{color:var(--ink)}
+.wrta{width:100%;background:var(--card2);border:2px solid transparent;border-radius:14px;padding:10px 12px;color:var(--ink);font:inherit;resize:vertical}
+.wrta:focus{outline:none;border-color:var(--g2)}
+.stat .up{color:var(--ok);font-weight:800}.stat .dn{color:var(--danger);font-weight:800}
+.hb .n small{display:block;font-size:.72rem;font-weight:700;color:var(--g1)}
+.hb.rescue{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--g1) 45%,transparent)}
+.hb .wk7.hit{color:var(--ok)}.hb.on .wk7.hit{color:var(--on-grad)}
 /* Sheet */
 .sheet[hidden]{display:none}
 .sheet{position:fixed;inset:0;z-index:60}
@@ -181,6 +188,17 @@ body{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .amp.ok{border-left-color:var(--ok)}.amp.ok .ai{color:var(--ok)}
 .amp.warn{border-left-color:var(--g1);background:rgba(255,210,63,.1)}.amp.warn .ai{color:var(--g1)}
 .amp.na .ai{color:var(--muted)}
+.fv{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:16px;background:var(--card2);border-left:4px solid var(--line)}
+.fv .fe{font-size:1.6rem;line-height:1}.fv b{font-size:1.1rem}
+.fv.good{border-left-color:var(--ok)}.fv.mid{border-left-color:var(--g1)}.fv.low{border-left-color:var(--g2);background:rgba(255,154,31,.1)}
+.frs{margin-top:8px}
+.fr{display:grid;grid-template-columns:auto 1fr auto 52px 58px;gap:8px;align-items:center;padding:7px 2px;border-top:1px solid var(--line);font-size:.88rem}
+.fr:first-child{border-top:0}.fr .dot{margin:0}
+.fr .fn{font-weight:800;line-height:1.15}.fr .fn small{display:block;font-size:.7rem;color:var(--muted);font-weight:700}
+.fr .fx{font-weight:900;text-align:right}.fr .fx small{font-size:.7rem;color:var(--muted)}
+.fr .fb{color:var(--muted);font-weight:700;text-align:right;font-size:.8rem}
+.fr .fl{font-weight:800;text-align:right;font-size:.78rem}
+.fr.key{background:rgba(255,154,31,.08);border-radius:10px}
 .lg{display:flex;gap:16px;font-size:.8rem;font-weight:800;margin:0 0 6px}.lg i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .chart{position:relative}.chart svg{width:100%;height:auto;display:block;touch-action:pan-y}
 .chart svg text{font:700 11px ui-rounded,-apple-system,sans-serif}
@@ -213,7 +231,7 @@ details summary{cursor:pointer;color:var(--muted);font-weight:800;font-size:.82r
 'use strict';
 /* ---------- Konfiguration / Speicher ---------- */
 const DEF={url:'https://njipzdfnzpiremmbimty.supabase.co',key:'sb_publishable_Pp5YaHkVOPpYI9PnzMtHsQ_Wq8kMevf'};
-const APP_V='2026-12-12 (v9)';
+const APP_V='2026-12-15 (v10)';
 const LS='daylab.v1',LSCFG='daylab.cfg',LSCAL='daylab.cal',LSWX='daylab.wx',LSGAR='daylab.gar';
 const jget=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -370,16 +388,18 @@ const TRAIN_T=/run|cycl|bik|swim|strength|cardio|hiit|row|elliptical/i;
 const gDay=x=>String(x?.date||x?.day||'').slice(0,10);
 async function loadGarmin(){
   if(!CFG.g)return;
-  if(GAR&&GAR.v===3&&Date.now()-GAR.at<20*60e3)return;
+  if(GAR&&GAR.v===4&&Date.now()-GAR.at<20*60e3)return;
   try{
-    // Schlaf + HRV ~95 Tage (Trainingsampel braucht 7-Tage-Mittel, Analyse bis 90 Tage), Tageswerte nur aktuell
-    const since=key(addDays(new Date(),-4)),long=key(addDays(new Date(),-95));
-    const [sl,hr,dy,ac]=await Promise.all([garmin('sleep',long),garmin('hrv',long),garmin('daily',since),garmin('activities',long).catch(()=>[])]);
+    // ~95 Tage: Ampel (60-Tage-Normalbereich), Tagesform (28-Tage-Basis), Analyse bis 90 Tage
+    const long=key(addDays(new Date(),-95));
+    const [sl,hr,dy,ac]=await Promise.all([garmin('sleep',long),garmin('hrv',long),garmin('daily',long),garmin('activities',long).catch(()=>[])]);
     const srt=a=>Array.isArray(a)?a.filter(x=>x&&gDay(x)).sort((x,y)=>gDay(x).localeCompare(gDay(y))):[];
     const S1=srt(sl),H1=srt(hr),D1=srt(dy),num=v=>v!=null&&v!==''&&Number.isFinite(+v);
-    GAR={v:3,at:Date.now(),sleep:S1.at(-1)||null,hrv:H1.at(-1)||null,daily:D1.at(-1)||null,
+    GAR={v:4,at:Date.now(),sleep:S1.at(-1)||null,hrv:H1.at(-1)||null,daily:D1.at(-1)||null,
       hs:H1.filter(x=>num(x.last_night_avg)).map(x=>[gDay(x),+x.last_night_avg]),
       ss:S1.filter(x=>num(x.score)).map(x=>[gDay(x),+x.score]),
+      rh:D1.filter(x=>num(x.resting_hr)&&+x.resting_hr>0).map(x=>[gDay(x),+x.resting_hr]),
+      sr:D1.filter(x=>num(x.stress_avg)&&+x.stress_avg>0).map(x=>[gDay(x),+x.stress_avg]),
       // Trainingstage laut Garmin (Lauf/Rad ab 15 min) – Krafttraining zeichnet Garmin nicht auf, das kommt aus dem Plan
       ac:[...new Set(arrOf(ac).filter(a=>TRAIN_T.test(String(a.type||''))&&(+a.duration_s||0)>=900).map(a=>String(a.start_local||a.date||'').slice(0,10)).filter(Boolean))].sort()};
     jset(LSGAR,GAR);garErr='';rerender();
@@ -442,11 +462,16 @@ function tdHTML(t,tk){
   const over=t.due&&t.due<tk&&!t.done;
   return`<div class="td ${t.done?'done':''}"><button class="ck ${t.done?'on':''}" data-a="tick" data-id="${t.id}" aria-label="Erledigt">${ic('check',16,3.2)}</button><div class="tx" data-a="edit" data-id="${t.id}">${esc(t.t)}</div><span class="meta ${over?'over':''}">${dueLabel(t,tk)}</span><button class="mini ${t.star?'on':''}" data-a="star" data-id="${t.id}" aria-label="Wichtig"><svg width="20" height="20" viewBox="0 0 24 24" fill="${t.star?'currentColor':'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${IC.star}</svg></button></div>`;
 }
+// Flexible Serie: 5 von 7 Tagen als Wochenziel; die Serie reißt erst, wenn zwei Tage hintereinander fehlen
+const HAB_GOAL=5;
 function streak(h,now){
-  let n=0,d=new Date(now);
-  if(!(S.hlog[key(d)]?.ids||[]).includes(h.id))d=addDays(d,-1);
-  while((S.hlog[key(d)]?.ids||[]).includes(h.id)){n++;d=addDays(d,-1)}
-  return n;
+  const done=d=>(S.hlog[key(d)]?.ids||[]).includes(h.id),today=done(now),yest=done(addDays(now,-1));
+  let w=0;for(let i=0;i<7;i++)if(done(addDays(now,-i)))w++;
+  // heute zählt erst, wenn erledigt – ein offener Tag ist noch kein Fehltag
+  let d=today?new Date(now):addDays(now,-1),miss=0,first=-1;
+  for(let i=0;i<400;i++,d=addDays(d,-1)){if(done(d)){miss=0;first=i}else if(++miss>=2)break}
+  const run=first<0?0:first+1;
+  return{w,run,rescue:!today&&!yest&&run>0};
 }
 
 /* ---------- Countdowns & Geburtstage ---------- */
@@ -639,14 +664,29 @@ function suppHTML(now){
   <div class="tiny muted" style="margin-top:10px">Stand ${esc(STACK.updated||'–')} · Quelle: Supplement-Routine (Happy 100) · privat gespeichert</div>`;
 }
 
-/* ---------- Trainingsampel (Regel "hrv" aus trainingsplan-2027) ---------- */
+/* ---------- Persönliche Basiswerte ---------- */
+// Werte einer Reihe [[datum,wert],…] mit k-from <= datum <= k-to
+const win=(ser,k,from,to)=>{const a=key(addDays(fromKey(k),-from)),b=key(addDays(fromKey(k),-to));return arrOf(ser).filter(p=>p[0]>=a&&p[0]<=b).map(p=>p[1])};
+const sdev=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(a.length-1))};
+const valAt=(ser,k)=>{const p=arrOf(ser).find(x=>x[0]===k);return p?p[1]:null};
+
+/* ---------- Trainingsampel ---------- */
+// Akut: Regel "hrv" aus trainingsplan-2027 (Morgen-HRV > 15 % unter 7-Tage-Mittel).
+// Trend: 7-Tage-Schnitt gegen den persönlichen Normalbereich der letzten 60 Tage (Mittel ± 0,5 SD).
 function hrvLight(k){
-  const hs=arrOf(GAR?.hs),t=hs.find(x=>x[0]===k),lo=key(addDays(fromKey(k),-7));
-  const prev=hs.filter(x=>x[0]>=lo&&x[0]<k).map(x=>x[1]);
-  if(!t)return{c:'na',txt:'HRV von letzter Nacht ist noch nicht synchronisiert.'};
-  if(prev.length<4)return{c:'na',txt:`Zu wenig HRV-Werte der letzten 7 Tage (${prev.length} von mind. 4).`};
-  const m=prev.reduce((a,b)=>a+b,0)/prev.length,dev=(t[1]-m)/m;
-  return{c:dev<-0.15?'warn':'ok',v:t[1],m,dev};
+  const hs=GAR?.hs,t=valAt(hs,k),prev=win(hs,k,7,1),r7a=win(hs,k,6,0),b60=win(hs,k,60,1);
+  if(t==null)return{c:'na',txt:'HRV von letzter Nacht ist noch nicht synchronisiert.'};
+  const m=prev.length>=4?mean(prev):null,dev=m!=null?(t-m)/m:null;
+  const r7=r7a.length>=4?mean(r7a):null;
+  let lo=null,hi=null;if(b60.length>=20&&r7!=null){const B=mean(b60),sd=sdev(b60);lo=B-0.5*sd;hi=B+0.5*sd}
+  if(dev==null&&lo==null)return{c:'na',txt:`Zu wenig HRV-Werte der letzten 7 Tage (${prev.length} von mind. 4).`};
+  const acute=dev!=null&&dev<-0.15,trend=lo!=null&&r7<lo;
+  return{c:acute||trend?'warn':'ok',v:t,m,dev,r7,lo,hi,acute,trend,high:hi!=null&&r7>hi};
+}
+function hrvCmp(h){
+  const a=h.dev!=null?`HRV ${Math.round(h.v)} ms · ${h.dev>0?'+':''}${Math.round(h.dev*100)} % zum 7-Tage-Mittel (${Math.round(h.m)} ms)`:`HRV ${Math.round(h.v)} ms`;
+  const b=h.lo!=null?`7-Tage-Schnitt ${Math.round(h.r7)} ms · dein Normalbereich ${Math.round(h.lo)}–${Math.round(h.hi)} ms`:'';
+  return a+(b?'<br>'+b:'');
 }
 function ampelHTML(now){
   if(!CFG.g)return'';
@@ -654,19 +694,67 @@ function ampelHTML(now){
   const rule=arrOf(TRS?.rules).find(r=>r&&r.id==='hrv');
   if(!GAR&&!garErr)return'';
   if(h.c==='na')return`<div class="amp na"><span class="ai">●</span><div><b>Trainingsampel: noch keine Bewertung</b><div class="tiny muted">${h.txt}</div></div></div>`;
-  const pct=Math.round(h.dev*100),cmp=`HRV ${Math.round(h.v)} ms · ${pct>0?'+':''}${pct} % zum 7-Tage-Mittel (${Math.round(h.m)} ms)`;
-  if(h.c==='ok')return`<div class="amp ok"><span class="ai">${ic('check',18,2.8)}</span><div><b>Grün · ${hasQ?qn+' wie geplant':'Training wie geplant'}</b><div class="tiny muted">${cmp}</div></div></div>`;
-  return`<div class="amp warn"><span class="ai">▲</span><div><b>Gelb · ${hasQ?qn+' heute anpassen':'heute keine harte Einheit'}</b><div class="tiny muted">${cmp}${rule?.signal?' · Regel: '+esc(rule.signal):''}</div>${rule?.action?`<div class="small" style="margin-top:4px;font-weight:700">${esc(rule.action)}</div>`:''}</div></div>`;
+  if(h.c==='ok')return`<div class="amp ok"><span class="ai">${ic('check',18,2.8)}</span><div><b>Grün · ${hasQ?qn+' wie geplant':'Training wie geplant'}</b><div class="tiny muted">${hrvCmp(h)}</div></div></div>`;
+  const why=[h.acute?(rule?.signal?'Regel: '+esc(rule.signal):'HRV heute deutlich unter dem 7-Tage-Mittel'):'',h.trend?'7-Tage-Schnitt unter deinem Normalbereich – Erholung hinkt über mehrere Tage hinterher':''].filter(Boolean).join(' · ');
+  return`<div class="amp warn"><span class="ai">▲</span><div><b>Gelb · ${hasQ?qn+' heute anpassen':'heute keine harte Einheit'}</b><div class="tiny muted">${hrvCmp(h)}</div><div class="tiny" style="margin-top:4px">${why}</div>${rule?.action?`<div class="small" style="margin-top:4px;font-weight:700">${esc(rule.action)}</div>`:''}</div></div>`;
+}
+
+/* ---------- Tagesform (HRV, Schlaf, Ruhepuls, Stress gegen die eigenen 28 Tage) ---------- */
+const LV=['schwach','normal','gut'];
+function formData(k){
+  if(!GAR)return null;
+  const yk=key(addDays(fromKey(k),-1)),F=[];
+  const lvl=z=>z>=0.5?2:z>-1?1:0;
+  const fac=(id,n,ser,dk,unit,higherBad,lab)=>{
+    const v=valAt(ser,dk);if(v==null)return;
+    const b=win(ser,dk,28,1);if(b.length<10)return;
+    const m=mean(b),sd=Math.max(sdev(b),m*0.04,1),z=(higherBad?m-v:v-m)/sd;
+    F.push({id,n,v,m,unit,z,l:lvl(z),lab})};
+  const h=hrvLight(k);
+  if(h.c!=='na'){const b=win(GAR.hs,k,28,1),m=b.length?mean(b):h.m,sd=Math.max(sdev(b),(m||1)*0.04,1),z=(h.v-m)/sd;
+    F.push({id:'hrv',n:'HRV',v:h.v,m,unit:'ms',z,l:h.c==='warn'?0:z>=0.5?2:1,lab:'letzte Nacht'})}
+  fac('sl','Schlaf',GAR.ss,k,'',false,'Score letzte Nacht');
+  const rk=valAt(GAR.rh,k)!=null?k:yk;fac('rh','Ruhepuls',GAR.rh,rk,'bpm',true,rk===k?'heute':'gestern');
+  fac('st','Stress',GAR.sr,yk,'',true,'Ø gestern');
+  const miss=[['hrv','HRV'],['sl','Schlaf'],['rh','Ruhepuls'],['st','Stress']].filter(([id])=>!F.some(f=>f.id===id)).map(x=>x[1]);
+  if(F.length<2)return{F,v:null,miss};
+  const n0=F.filter(f=>f.l===0).length,n2=F.filter(f=>f.l===2).length,hrv0=F.some(f=>f.id==='hrv'&&f.l===0);
+  const v=hrv0||n0>=2?'low':n0===1?'mid':'good';
+  return{F,v,n2,miss};
+}
+function formHTML(now){
+  if(!CFG.g)return'';
+  if(!GAR)return garErr?`<div class="empty">Garmin ${esc(garErr)}.</div>`:'<div class="empty">Lade Garmin-Daten …</div>';
+  const k=key(now),d=formData(k);
+  if(!d||!d.v)return`<div class="amp na"><span class="ai">●</span><div><b>Noch keine Bewertung</b><div class="tiny muted">Für heute fehlen noch Garmin-Werte (mind. zwei von HRV, Schlaf, Ruhepuls, Stress) oder deine 28-Tage-Basis ist zu kurz.</div></div></div>`;
+  const pl=tMain(k).map(id=>tType(id).n).filter(Boolean).join(' + ');
+  const T={good:d.n2>=2?['🟢','Sehr gut erholt',pl?`${esc(pl)} – volle Intensität ok`:'Guter Tag für eine harte Einheit']:['🟢','Gut erholt',pl?`${esc(pl)} wie geplant`:'Training wie geplant möglich'],
+    mid:['🟡','Solide, aber nicht ganz frisch',pl?`${esc(pl)} ja – Intensität nach Gefühl, kein Extra`:'Moderat bewegen, auf Körpersignale achten'],
+    low:['🟠','Erholung niedrig',pl?`${esc(pl)}: locker ersetzen oder verschieben`:'Heute locker: Spaziergang, Mobility, früh ins Bett']}[d.v];
+  const weak=d.F.filter(f=>f.l===0);
+  const fmt=f=>f.unit==='ms'||f.unit==='bpm'?Math.round(f.v):Math.round(f.v);
+  const rows=d.F.map(f=>{const c=['var(--danger)','var(--g1)','var(--ok)'][f.l],ar=f.z>=0.5?'▲':f.z<=-0.5?'▼':'●',key1=weak.includes(f);
+    return`<div class="fr${key1?' key':''}"><span class="dot" style="--c:${c}"></span><div class="fn">${f.n}<small>${f.lab}</small></div><div class="fx num">${fmt(f)}${f.unit?` <small>${f.unit}</small>`:''}</div><div class="fb num">Ø ${Math.round(f.m)}</div><div class="fl" style="color:${c}">${LV[f.l]}</div></div>`}).join('');
+  return`<div class="fv ${d.v}"><span class="fe">${T[0]}</span><div><b>${T[1]}</b><div class="small">${T[2]}</div></div></div>
+   <div class="frs">${rows}</div>
+   ${d.miss.length?`<div class="tiny" style="margin-top:6px;color:var(--g1)">⏳ Noch nicht von Garmin da: ${d.miss.join(', ')} – Bewertung vorläufig.</div>`:''}
+   ${weak.length?`<div class="tiny" style="margin-top:8px">Ausschlaggebend: ${weak.map(w=>`<b>${w.n}</b> ${w.lab} (${fmt(w)}${w.unit?' '+w.unit:''} statt Ø ${Math.round(w.m)})`).join(', ')}.</div>`:''}
+   <div class="tiny muted" style="margin-top:6px">Vergleich mit deinem eigenen Schnitt der letzten 28 Tage (Garmin). Die HRV zählt doppelt – ist sie auffällig, gilt der Tag als niedrig. Kein medizinischer Befund.</div>`;
 }
 
 /* ---------- Abend-Check-in ---------- */
 const ciN=v=>{v=Number(v);return Number.isFinite(v)&&v>=1&&v<=5?Math.round(v):null};
 const FA_L={y:'Ja',p:'Teils',n:'Nein'};
-const ciTxt=e=>[FA_L[e.fa]?'Fokus '+FA_L[e.fa].toLowerCase():'',ciN(e.en)?'Energie '+ciN(e.en):'',ciN(e.mo)?'Stimmung '+ciN(e.mo):''].filter(Boolean).join(' · ');
+const TAGS=[{id:'alk',e:'🍷',n:'Alkohol'},{id:'spaet',e:'🍝',n:'spät gegessen'},{id:'koff',e:'☕',n:'Koffein nach 14 Uhr'},{id:'screen',e:'📱',n:'spät am Bildschirm'},{id:'stress',e:'😤',n:'viel Stress'},{id:'reise',e:'✈️',n:'Reise'},{id:'krank',e:'🤒',n:'krank'},{id:'sauna',e:'🧖',n:'Sauna'}];
+const TAG=Object.fromEntries(TAGS.map(t=>[t.id,t]));
+const tgOf=e=>arrOf(e?.tg).filter(id=>TAG[id]);
+const ciTxt=e=>[FA_L[e.fa]?'Fokus '+FA_L[e.fa].toLowerCase():'',ciN(e.en)?'Energie '+ciN(e.en):'',ciN(e.mo)?'Stimmung '+ciN(e.mo):'',tgOf(e).map(id=>TAG[id].e).join('')].filter(Boolean).join(' · ');
+const tagChips=(cur,act)=>`<div class="stcs" style="margin-top:6px">${TAGS.map(t=>{const on=cur.includes(t.id);return`<button class="stc ${act==='jtg'?'jtg ':''}${on?'on':''}" data-a="${act}" data-v="${t.id}" aria-pressed="${on}">${t.e} ${t.n}</button>`}).join('')}</div>`;
 function checkinHTML(fj,focusOk){
   const row=(f,lab,lo,hi)=>{const cur=ciN(fj[f]);return`<div class="ci"><div class="cil">${lab}</div><div class="scale">${[1,2,3,4,5].map(n=>`<button class="stc ${cur===n?'on':''}" data-a="ci" data-f="${f}" data-v="${n}" aria-pressed="${cur===n}" aria-label="${lab} ${n} von 5">${n}</button>`).join('')}</div><div class="tiny muted cie"><span>${lo}</span><span>${hi}</span></div></div>`};
   const fa=focusOk?`<div class="ci"><div class="cil">Fokus erreicht?</div><div class="scale">${Object.entries(FA_L).map(([v,l])=>`<button class="stc ${fj.fa===v?'on':''}" data-a="ci" data-f="fa" data-v="${v}" aria-pressed="${fj.fa===v}">${l}</button>`).join('')}</div></div>`:'';
   return`<div class="sgrp" style="margin-top:16px">Abend-Check-in · 1 Minute</div>${fa}${row('en','Energie','leer','voll')}${row('mo','Stimmung','mies','super')}
+  <div class="ci"><div class="cil">Was war heute? <span class="tiny muted">(optional, für die Analyse)</span></div>${tagChips(tgOf(fj),'tg')}</div>
   <input id="noteIn" type="text" value="${esc(fj.n||'')}" placeholder="Rückblick am Abend (optional) …" maxlength="300" enterkeyhint="done" style="margin-top:12px">`;
 }
 
@@ -723,7 +811,7 @@ function bodyCard(){
 function dayRows(n){
   const now=new Date(),hs=new Map(arrOf(GAR?.hs)),ss=new Map(arrOf(GAR?.ss)),acs=new Set(arrOf(GAR?.ac));
   return Array.from({length:n},(_,i)=>{const k=key(addDays(now,i-n+1)),f=S.fj[k]||{};
-    return{k,en:ciN(f.en),mo:ciN(f.mo),fa:FA_L[f.fa]?f.fa:null,sl:ss.get(k)??null,hrv:hs.get(k)??null,
+    return{k,en:ciN(f.en),mo:ciN(f.mo),fa:FA_L[f.fa]?f.fa:null,tg:tgOf(f),ci:!!(ciN(f.en)||ciN(f.mo)||FA_L[f.fa]||tgOf(f).length),sl:ss.get(k)??null,hrv:hs.get(k)??null,
       tr:trainDay(k,acs),st:stackRate(k)}});
 }
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
@@ -790,6 +878,21 @@ function analyseCards(){
       <div>${esc(f.a)} <span class="muted tiny">n ${A.length}</span></div>${SER.map(s=>cell(A,s)).join('')}
       <div>${esc(f.b)} <span class="muted tiny">n ${B.length}</span></div>${SER.map(s=>cell(B,s)).join('')}
       <div class="muted small">Unterschied</div>${SER.map(diff).join('')}</div></div>`}).join('');
+  // Tags → nächste Nacht (Garmin-Wert mit Datum k+1 gehört zur Nacht nach Tag k)
+  const HS=new Map(arrOf(GAR?.hs)),SS=new Map(arrOf(GAR?.ss)),nx=k=>key(addDays(fromKey(k),1));
+  const used=TAGS.filter(t=>R90.some(r=>r.tg.includes(t.id)));
+  const ctl=R90.filter(r=>r.ci);
+  const tagRow=t=>{
+    const A=ctl.filter(r=>r.tg.includes(t.id)),B=ctl.filter(r=>!r.tg.includes(t.id));
+    const g=(G,M)=>G.map(r=>M.get(nx(r.k))).filter(v=>v!=null);
+    const cell=(M,pct)=>{const a=g(A,M),b=g(B,M);if(a.length<2||b.length<MIN_N)return'<div class="d">–</div>';
+      const ma=mean(a),mb=mean(b),d=pct?Math.round((ma-mb)/mb*100):Math.round(ma-mb),c=d<=-5?'var(--danger)':d>=5?'var(--ok)':'var(--muted)';
+      return`<div class="v" style="color:${c}">${d>0?'+':d<0?'−':'±'}${Math.abs(d)}${pct?' %':''}</div>`};
+    return`<div>${t.e} ${esc(t.n)} <span class="muted tiny">n ${A.length}${A.length&&A.length<MIN_N?' · Tendenz':''}</span></div>${cell(HS,true)}${cell(SS,false)}`};
+  const tagsHTML=!CFG.g?'<div class="empty">Für diese Auswertung braucht es den Garmin-Lesecode.</div>'
+    :!used.length?`<div class="empty">Noch keine Tags. Tippe abends im Check-in (Reiter Mind) an, was war – z. B. ${TAGS.slice(0,3).map(t=>t.e+' '+t.n).join(', ')}. Nach 2–3 Wochen siehst du hier, wie das deine nächste Nacht beeinflusst.</div>`
+    :`<div class="cmpg"><div></div><div class="h">HRV</div><div class="h">Schlaf</div>${used.map(tagRow).join('')}</div>
+      <div class="tiny muted" style="margin-top:8px">Nacht nach einem Tag mit Tag vs. Nächte nach Check-in-Tagen ohne diesen Tag (90 Tage). HRV in %, Schlaf in Score-Punkten. Ab ${MIN_N} Tagen belastbarer, davor Tendenz. Zusammenhang heißt nicht Ursache.</div>`;
   const nG=Math.max(arrOf(GAR?.hs).length,arrOf(GAR?.ss).length);
   const garNote=(CFG.g?'':'<div class="tiny muted" style="margin-bottom:8px">Ohne Garmin-Lesecode fehlen Schlaf und HRV.</div>')+(N<2*MIN_N?`<div class="shint" style="margin:0 0 8px">Schlaf und HRV sind da${nG?` (${nG} Nächte aus Garmin)`:''}. Was fehlt, sind deine <b>Abend-Check-ins</b> (Energie/Stimmung im Reiter Mind) – die kann keine App liefern. Bisher: ${N} Tag${N===1?'':'e'}. Die Garmin-Auswertung ohne Check-ins steht unter „Körperdaten“.</div>`:'');
   return{R30,cards:{
@@ -797,8 +900,75 @@ function analyseCards(){
     trend:`<section class="card"><h2>${ic('chart',15)} Energie &amp; Stimmung · 30 Tage</h2>${trend}</section>`,
     fa:`<section class="card"><h2>${ic('star',15)} Fokus-Trefferquote · 30 Tage</h2>${faHTML}</section>`,
     body:`<section class="card"><h2>${ic('heart',15)} Körperdaten · 90 Tage</h2>${bodyCard()}</section>`,
+    tags:`<section class="card"><h2>${ic('sparkle',15)} Tags → nächste Nacht</h2>${tagsHTML}</section>`,
     cmp:`<section class="card"><h2>${ic('sparkle',15)} Zusammenhänge · 90 Tage</h2>${garNote}<div class="tiny muted" style="margin-bottom:6px">Durchschnitt (1–5) an Tagen mit vs. ohne Faktor.</div>${cmpHTML}</section>`
   }};
+}
+
+/* ---------- Wochenrückblick (Mo–So, gespeichert am Sonntag unter fj[so].wr) ---------- */
+const lastSun=d=>addDays(d,-d.getDay());
+function wrStats(endK){
+  const E=fromKey(endK),days=Array.from({length:7},(_,i)=>key(addDays(E,i-6))),prev=days.map(k=>key(addDays(fromKey(k),-7)));
+  const hs=new Map(arrOf(GAR?.hs)),ss=new Map(arrOf(GAR?.ss)),acs=new Set(arrOf(GAR?.ac));
+  const av=(ks,M)=>{const v=ks.map(k=>M.get(k)).filter(x=>x!=null);return v.length?mean(v):null};
+  const hab=S.habits.filter(h=>!h.del),hd=days.reduce((n,k)=>n+(S.hlog[k]?.ids||[]).filter(id=>hab.some(h=>h.id===id)).length,0);
+  const fj=days.map(k=>({k,...(S.fj[k]||{})}));
+  const ci=fj.filter(f=>ciN(f.en)||ciN(f.mo));
+  const fa={y:0,p:0,n:0};fj.forEach(f=>{if(FA_L[f.fa])fa[f.fa]++});
+  const sr=days.map(stackRate).filter(v=>v!=null);
+  const tg={};fj.forEach(f=>tgOf(f).forEach(id=>tg[id]=(tg[id]||0)+1));
+  const sc=f=>(ciN(f.en)||0)+(ciN(f.mo)||0),srt=[...ci].sort((a,b)=>sc(b)-sc(a));
+  return{days,sl:av(days,ss),slP:av(prev,ss),hrv:av(days,hs),hrvP:av(prev,hs),
+    tr:days.filter(k=>trainDay(k,acs)===true).length,trP:prev.filter(k=>trainDay(k,acs)===true).length,
+    hab:hab.length?hd/(hab.length*7):null,fa,faN:fa.y+fa.p+fa.n,
+    en:ci.length?mean(ci.map(f=>ciN(f.en)).filter(Boolean)):null,mo:ci.length?mean(ci.map(f=>ciN(f.mo)).filter(Boolean)):null,ciN:ci.length,
+    st:sr.length?sr.filter(v=>v>=0.8).length:null,stN:sr.length,tg,
+    best:srt.length>1?srt[0]:null,worst:srt.length>1&&sc(srt.at(-1))<sc(srt[0])?srt.at(-1):null};
+}
+function wrHTML(endK,p){
+  const w=wrStats(endK),E=fromKey(endK),A=addDays(E,-6),r=S.fj[endK]?.wr||{};
+  const dl=(v,pv,u,dec)=>v==null||pv==null?'':(d=>`<div class="tiny ${d>0?'up':d<0?'dn':'muted'}">${d>0?'+':d<0?'−':'±'}${dec?f1(Math.abs(d)):Math.abs(Math.round(d))}${u} zur Vorwoche</div>`)(dec?Math.round((v-pv)*10)/10:Math.round(v-pv));
+  const st=(l,v,sm,sub)=>`<div class="stat"><div class="l">${l}</div><div class="v num">${v}${sm?`<small>${sm}</small>`:''}</div>${sub||''}</div>`;
+  const tags=Object.entries(w.tg).sort((a,b)=>b[1]-a[1]).map(([id,n])=>`${TAG[id].e} ${n}×`).join(' · ');
+  const ta=(id,lab,v,ph)=>`<div class="field"><label>${lab}</label><textarea id="${p}${id}" rows="2" maxlength="400" placeholder="${ph}" class="wrta">${esc(v||'')}</textarea></div>`;
+  return`<div class="muted small" style="margin-bottom:10px">${A.getDate()}.${A.getMonth()+1}. – ${E.getDate()}.${E.getMonth()+1}.${E.getFullYear()}</div>
+   <div class="stats">
+    ${st('Ø Schlaf',w.sl!=null?Math.round(w.sl):'–','Score',dl(w.sl,w.slP,''))}
+    ${st('Ø HRV',w.hrv!=null?Math.round(w.hrv):'–','ms',dl(w.hrv,w.hrvP,' ms'))}
+    ${st('Trainingstage',w.tr,'/ 7',dl(w.tr,w.trP,''))}
+    ${st('Gewohnheiten',w.hab!=null?Math.round(w.hab*100):'–','%')}
+    ${st('Energie · Stimmung',w.ciN?`${f1(w.en)} · ${f1(w.mo)}`:'–','',`<div class="tiny muted">${w.ciN} Check-in${w.ciN===1?'':'s'}</div>`)}
+    ${st('Fokus erreicht',w.faN?`${w.fa.y}/${w.faN}`:'–','',w.faN?`<div class="tiny muted">teils ${w.fa.p} · nein ${w.fa.n}</div>`:'')}
+   </div>
+   <div class="shint" style="margin-top:10px">
+    ${w.stN?`<div>💊 Stack an ${w.st} von ${w.stN} Tagen zu mind. 80 % erledigt</div>`:''}
+    ${w.best?`<div>☀️ Bester Tag: ${dLbl(w.best.k)} (Energie ${ciN(w.best.en)??'–'}, Stimmung ${ciN(w.best.mo)??'–'})${w.best.t?' – '+esc(w.best.t):''}</div>`:''}
+    ${w.worst?`<div>🌧️ Schwächster Tag: ${dLbl(w.worst.k)} (Energie ${ciN(w.worst.en)??'–'}, Stimmung ${ciN(w.worst.mo)??'–'})${tgOf(w.worst).length?' · '+tgOf(w.worst).map(id=>TAG[id].e).join(''):''}</div>`:''}
+    ${tags?`<div>🏷️ Tags: ${tags}</div>`:''}
+   </div>
+   <div class="sgrp">3 Fragen · 2 Minuten</div>
+   ${ta('G','Was lief gut?',r.g,'z. B. 3 Läufe geschafft, früh im Bett …')}
+   ${ta('C','Was ändere ich?',r.c,'Eine konkrete Sache …')}
+   ${ta('F','Fokus für nächste Woche',r.f,'Das EINE für die Woche …')}
+   <button class="btn primary wide" data-a="saveWR" data-d="${endK}" data-p="${p}">${r.u?'Aktualisieren':'Speichern'}</button>
+   ${r.u?`<div class="tiny muted" style="margin-top:6px">Gespeichert · erscheint im Journal, der Wochenfokus im Fokus-Feld.</div>`:''}`;
+}
+function saveWR(endK,p){
+  const v=id=>($('#'+p+id)?.value||'').trim(),o={g:v('G'),c:v('C'),f:v('F'),u:Date.now()};
+  const c={t:'',n:'',...(S.fj[endK]||{})};
+  if(o.g||o.c||o.f)c.wr=o;else delete c.wr;
+  c.u=Date.now();S.fj[endK]=c;save();toast('Wochenrückblick gespeichert ✓');
+  if(p==='wrs')closeSheet();render();
+}
+// Wochenfokus: aus dem Rückblick des letzten Sonntags (gilt bis zum nächsten)
+function weekFocus(now){
+  const k=key(now),from=key(addDays(now,-7));
+  const ks=Object.keys(S.fj).filter(x=>x>=from&&x<k&&S.fj[x]?.wr?.f).sort();
+  return ks.length?S.fj[ks.at(-1)].wr.f:'';
+}
+function wrSheet(){
+  const now=new Date(),e=key(now.getDay()===0?now:lastSun(now));
+  openSheet(`<h2 style="margin:0 0 4px">Wochenrückblick</h2>${wrHTML(e,'wrs')}<div style="height:10px"></div><button class="btn wide" data-a="journalBack">Journal</button>`);
 }
 
 function render(){
@@ -808,8 +978,9 @@ function render(){
   const fj=S.fj[tk]||{},focusOk=!!fj.t;
   const focusLine=focusOk?`<div class="set" data-a="focus"><span class="star">${ic('star',22)}</span><span>${esc(fj.t)}</span></div>`:`<input id="focusIn" type="text" placeholder="Was ist heute das EINE Wichtige?" maxlength="120" enterkeyhint="done">`;
   const yk=Object.keys(S.fj).filter(k=>k<tk&&S.fj[k].t).sort().pop();
-  const focusStart=focusLine;
-  const focusMind=focusLine+(!focusOk&&yk?`<div class="tiny muted" style="margin-top:8px">Zuletzt (${fromKey(yk).getDate()}.${fromKey(yk).getMonth()+1}.): ${esc(S.fj[yk].t)}</div>`:'')+checkinHTML(fj,focusOk);
+  const wf=weekFocus(now),wfLine=wf?`<div class="wfl">🎯 Wochenfokus: <b>${esc(wf)}</b></div>`:'';
+  const focusStart=focusLine+wfLine;
+  const focusMind=focusLine+wfLine+(!focusOk&&yk?`<div class="tiny muted" style="margin-top:8px">Zuletzt (${fromKey(yk).getDate()}.${fromKey(yk).getMonth()+1}.): ${esc(S.fj[yk].t)}</div>`:'')+checkinHTML(fj,focusOk);
   const tdays=eventsOn(tk),tmr=eventsOn(tm);
   const nextRows=[2,3,4,5].map(i=>{const d=addDays(now,i),k=key(d),l=eventsOn(k);
     const chips=l.length?l.map(e=>`<span class="chip">${e.r.allDay?'':`<b class="num">${hm(e.r.s)}</b>`}${esc(e.t)}</span>`).join(''):'<span class="muted small">–</span>';
@@ -841,13 +1012,16 @@ function render(){
   // Habits
   const hl=S.hlog[tk]?.ids||[];
   const hab=S.habits.filter(h=>!h.del);
-  const habHTML=hab.length?`<div class="habits">${hab.map(h=>{const on=hl.includes(h.id),n=streak(h,now);return`<button class="hb ${on?'on':''}" data-a="habit" data-id="${h.id}"><span class="e">${esc(h.e||'✔️')}</span><span class="n">${esc(h.n)}</span><span class="s">${n?`🔥 ${n}`:''}</span></button>`}).join('')}</div>`:'<div class="empty">Keine Gewohnheiten. Lege welche in den Einstellungen an.</div>';
+  const habHTML=hab.length?`<div class="habits">${hab.map(h=>{const on=hl.includes(h.id),x=streak(h,now);
+    return`<button class="hb ${on?'on':''} ${x.rescue?'rescue':''}" data-a="habit" data-id="${h.id}" aria-pressed="${on}"><span class="e">${esc(h.e||'✔️')}</span><span class="n">${esc(h.n)}${x.rescue?'<small>Gestern ausgelassen – heute zählt</small>':''}</span><span class="s"><span class="wk7 ${x.w>=HAB_GOAL?'hit':''}">${x.w}/7</span>${x.run>=3?` · 🔥 ${x.run}`:''}</span></button>`}).join('')}</div>
+    <div class="tiny muted" style="margin-top:8px">Ziel: ${HAB_GOAL} von 7 Tagen. Die 🔥-Serie läuft weiter, solange du nie zwei Tage hintereinander auslässt.</div>`:'<div class="empty">Keine Gewohnheiten. Lege welche in den Einstellungen an.</div>';
 
   const hero=`<section class="card hero"><h1 class="hello">${greet(hour)}, ${esc(st.name||'')}</h1><div class="date">${WD[now.getDay()]}, ${now.getDate()}. ${MON[now.getMonth()]} ${now.getFullYear()}</div>${wxHTML}</section>`;
   const weekHTML=TRS?trainWeekHTML(now):`<div class="week">${[1,2,3,4,5,6,0].map(d=>{const p=PLAN[d];return`<div class="wd ${d===wd?'today':''}"><small>${WDS[d]}</small><span>${p?p[0]:'·'}</span></div>`}).join('')}</div>`;
   const cards={
    supp:`<section class="card"><h2>💊 Supplements &amp; Medikamente</h2>${suppHTML(now)}</section>`,
    hero,
+   form:CFG.g?`<section class="card"><h2>${ic('heart',15)} Tagesform</h2>${formHTML(now)}</section>`:'',
    focusStart:`<section class="card focus"><h2>${ic('star',15)} Fokus des Tages</h2>${focusStart}</section>`,
    termine:`<section class="card"><h2>${ic('cal2',15)} Heute · ${now.getDate()}.${now.getMonth()+1}.${tdays.length?`<span class="sp">${tdays.filter(e=>!e.r.allDay).length||tdays.length} Termin${(tdays.filter(e=>!e.r.allDay).length||tdays.length)===1?'':'e'}${nextInfo(now)}</span>`:''}</h2>${evHTML(tdays,tk,now)}</section>
     <section class="card"><h2>${ic('cal2',15)} Morgen · ${WD[addDays(now,1).getDay()]}</h2>${evHTML(tmr,tm,now,true)}</section>
@@ -858,14 +1032,16 @@ function render(){
    gar:`<section class="card"><h2>${ic('heart',15)} Körper-Status · Garmin</h2>${garHTML}</section>`,
    motd:`<section class="card hero"><h2 style="color:rgba(255,255,255,.8)">${ic('sparkle',15)} Message of the Day</h2><div class="motd" style="margin-top:0;font-size:1.2rem">${esc(motd(now))}<small>✦ von Claude</small></div></section>`,
    focusMind:`<section class="card focus"><h2>${ic('star',15)} Fokus &amp; Check-in<span class="sp"><a href="#" data-a="journal" style="color:var(--g1);text-decoration:none">Journal ›</a></span></h2>${focusMind}</section>`,
-   hab:`<section class="card"><h2>${ic('check',15)} Gewohnheiten</h2>${habHTML}</section>`
+   hab:`<section class="card"><h2>${ic('check',15)} Gewohnheiten</h2>${habHTML}</section>`,
+   wr:(()=>{const wd0=now.getDay(),yk=key(addDays(now,-1));const e=wd0===0?tk:wd0===1&&!S.fj[yk]?.wr?yk:null;
+     return e?`<section class="card focus"><h2>${ic('star',15)} Wochenrückblick${wd0===1?' · letzte Woche':''}</h2>${wrHTML(e,'wr')}</section>`:''})()
   };
   const AN=tab==='analyse'?analyseCards():null;
   const L={
-   analyse:AN&&[[AN.cards.base,AN.cards.trend,AN.cards.fa],[AN.cards.body,AN.cards.cmp]],
-   start:[[cards.hero,cards.termine],[cards.todos,cards.cd]],
+   analyse:AN&&[[AN.cards.base,AN.cards.trend,AN.cards.fa],[AN.cards.tags,AN.cards.body,AN.cards.cmp]],
+   start:[[cards.hero,cards.form,cards.termine],[cards.todos,cards.cd]],
    body:[[cards.train,cards.gar],[cards.supp]],
-   mind:[[cards.motd,cards.focusMind],[cards.hab]]
+   mind:[[cards.wr,cards.motd,cards.focusMind],[cards.hab]]
   }[tab];
   $('#view').innerHTML=L.map(c=>`<div class="col">${c.join('')}</div>`).join('');
   if(AN)bindTrend(AN.R30);
@@ -885,6 +1061,11 @@ function addTodo(){
 }
 function saveFocus(v){v=(v||'').trim();if(!v)return;const k=key(new Date());S.fj[k]={...(S.fj[k]||{}),t:v,n:S.fj[k]?.n||'',u:Date.now()};save();render()}
 function saveNote(v){v=(v||'').trim();const k=key(new Date()),c=S.fj[k];if((c?.n||'')===v)return;S.fj[k]={t:'',...(c||{}),n:v,u:Date.now()};save()}
+function toggleTag(id){
+  if(!TAG[id])return;const k=key(new Date()),c={t:'',n:'',...(S.fj[k]||{})},l=tgOf(c),i=l.indexOf(id);
+  if(i>=0)l.splice(i,1);else l.push(id);
+  if(l.length)c.tg=l;else delete c.tg;c.u=Date.now();S.fj[k]=c;save();render();
+}
 function setCheckin(f,v){
   if(!['fa','en','mo'].includes(f))return;
   if(f==='fa'){if(!FA_L[v])return}else{v=ciN(v);if(v==null)return}
@@ -893,9 +1074,9 @@ function setCheckin(f,v){
   c.u=Date.now();S.fj[k]=c;save();render();
 }
 function journal(){
-  const ks=Object.keys(S.fj).filter(k=>S.fj[k].t||S.fj[k].n||ciTxt(S.fj[k])).sort().reverse();
-  openSheet(`<h2 style="margin:0 0 4px">Journal</h2><div class="muted small" style="margin-bottom:12px">Dein Fokus, Check-in und Rückblick pro Tag – gespeichert in der Datenbank.</div>`
-   +(ks.length?ks.map(k=>{const d=fromKey(k),e=S.fj[k];return`<div class="td" style="align-items:flex-start;cursor:pointer" data-a="editJ" data-d="${k}"><div style="width:62px;flex:none;font-weight:900;line-height:1.1">${WDS[d.getDay()]}<small class="muted" style="display:block;font-size:.72rem">${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}</small></div><div style="min-width:0;flex:1"><div style="font-weight:800;overflow-wrap:anywhere">${esc(e.t||'–')}</div>${ciTxt(e)?`<div class="tiny" style="color:var(--g1);font-weight:800">${ciTxt(e)}</div>`:''}${e.n?`<div class="muted small" style="overflow-wrap:anywhere">${esc(e.n)}</div>`:''}</div></div>`}).join(''):'<div class="empty">Noch keine Einträge. Setze oben deinen Fokus des Tages.</div>')
+  const ks=Object.keys(S.fj).filter(k=>S.fj[k].t||S.fj[k].n||ciTxt(S.fj[k])||S.fj[k].wr).sort().reverse();
+  openSheet(`<h2 style="margin:0 0 4px">Journal</h2><div class="muted small" style="margin-bottom:12px">Dein Fokus, Check-in und Rückblick pro Tag – gespeichert in der Datenbank.</div><button class="btn wide" data-a="wrSheet" style="margin-bottom:10px">${ic('star',18)} Wochenrückblick</button>`
+   +(ks.length?ks.map(k=>{const d=fromKey(k),e=S.fj[k];return`<div class="td" style="align-items:flex-start;cursor:pointer" data-a="editJ" data-d="${k}"><div style="width:62px;flex:none;font-weight:900;line-height:1.1">${WDS[d.getDay()]}<small class="muted" style="display:block;font-size:.72rem">${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}</small></div><div style="min-width:0;flex:1"><div style="font-weight:800;overflow-wrap:anywhere">${esc(e.t||'–')}</div>${ciTxt(e)?`<div class="tiny" style="color:var(--g1);font-weight:800">${ciTxt(e)}</div>`:''}${e.n?`<div class="muted small" style="overflow-wrap:anywhere">${esc(e.n)}</div>`:''}${e.wr?`<div class="small" style="margin-top:4px;overflow-wrap:anywhere"><b>📅 Woche:</b> ${[e.wr.g?'Gut: '+esc(e.wr.g):'',e.wr.c?'Ändern: '+esc(e.wr.c):'',e.wr.f?'Fokus: '+esc(e.wr.f):''].filter(Boolean).join(' · ')}</div>`:''}</div></div>`}).join(''):'<div class="empty">Noch keine Einträge. Setze oben deinen Fokus des Tages.</div>')
    +`<div style="height:12px"></div><button class="btn wide" data-a="closeSheet">Schließen</button>`);
 }
 const jSel=(id,cur,opts)=>`<select id="${id}" class="jsel">${opts.map(([v,l])=>`<option value="${v}"${String(cur??'')===String(v)?' selected':''}>${l}</option>`).join('')}</select>`;
@@ -904,6 +1085,7 @@ function editJ(d){
   openSheet(`<h2 style="margin:0 0 12px">${WD[x.getDay()]}, ${x.getDate()}.${x.getMonth()+1}.${x.getFullYear()}</h2>
   <div class="field"><label>Fokus des Tages</label><input id="jT" type="text" value="${esc(e.t||'')}" maxlength="120"></div>
   <div class="field"><label>Abend-Check-in</label><div class="three">${jSel('jFa',e.fa,[['','Fokus –'],...Object.entries(FA_L).map(([v,l])=>[v,'Fokus: '+l.toLowerCase()])])}${jSel('jEn',ciN(e.en),[['','Energie –'],...[1,2,3,4,5].map(n=>[n,'Energie '+n])])}${jSel('jMo',ciN(e.mo),[['','Stimmung –'],...[1,2,3,4,5].map(n=>[n,'Stimmung '+n])])}</div></div>
+  <div class="field"><label>Tags</label>${tagChips(tgOf(e),'jtg')}</div>
   <div class="field"><label>Rückblick / Notiz</label><textarea id="jN" rows="4" maxlength="600" style="width:100%;background:var(--card2);border:2px solid transparent;border-radius:14px;padding:11px 13px;color:var(--ink);font:inherit">${esc(e.n||'')}</textarea></div>
   <div class="two"><button class="btn" data-a="journalBack">Journal</button><button class="btn primary" data-a="saveJ" data-d="${d}">Speichern</button></div>`);
 }
@@ -975,9 +1157,13 @@ document.addEventListener('click',e=>{
   else if(a==='delCd'){const c=S.cd.find(x=>x.id===id);if(c){c.del=true;c.u=Date.now();save();cdSheet();render()}}
   else if(a==='journal'){e.preventDefault();journal()}
   else if(a==='editJ')editJ(el.dataset.d);
-  else if(a==='saveJ'){const d=el.dataset.d,o={t:$('#jT').value.trim(),n:$('#jN').value.trim(),u:Date.now()},fa=$('#jFa').value,en=ciN($('#jEn').value),mo=ciN($('#jMo').value);if(FA_L[fa])o.fa=fa;if(en)o.en=en;if(mo)o.mo=mo;if(o.t||o.n||o.fa||o.en||o.mo||S.fj[d])S.fj[d]=o;save();closeSheet();render()}
+  else if(a==='saveJ'){const d=el.dataset.d,o={...(S.fj[d]||{}),t:$('#jT').value.trim(),n:$('#jN').value.trim(),u:Date.now()},fa=$('#jFa').value,en=ciN($('#jEn').value),mo=ciN($('#jMo').value),tg=[...document.querySelectorAll('.jtg.on')].map(b=>b.dataset.v).filter(id=>TAG[id]);delete o.fa;delete o.en;delete o.mo;delete o.tg;if(FA_L[fa])o.fa=fa;if(en)o.en=en;if(mo)o.mo=mo;if(tg.length)o.tg=tg;if(o.t||o.n||o.fa||o.en||o.mo||o.tg||o.wr||S.fj[d])S.fj[d]=o;save();closeSheet();render()}
+  else if(a==='tg'){e.preventDefault();toggleTag(el.dataset.v)}
+  else if(a==='jtg'){e.preventDefault();const on=el.classList.toggle('on');el.setAttribute('aria-pressed',on)}
   else if(a==='ci'){e.preventDefault();setCheckin(el.dataset.f,el.dataset.v)}
   else if(a==='journalBack'){e.preventDefault();journal()}
+  else if(a==='wrSheet'){e.preventDefault();wrSheet()}
+  else if(a==='saveWR'){e.preventDefault();saveWR(el.dataset.d,el.dataset.p)}
   else if(a==='settings'){e.preventDefault();settings()}
   else if(a==='closeSheet')closeSheet();
   else if(a==='saveSettings')saveSettings();
