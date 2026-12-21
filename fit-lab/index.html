@@ -202,7 +202,8 @@ const narrow=()=>innerWidth<700;
 
 /* ---------- Übungskatalog (FitX-Standardgeräte + Eigenes) ----------
    t: w = Sätze×Wdh×kg · t = Sätze×Sekunden · r = Wdh. gesamt (ein Satz)
-   w = Startgewicht, s = Schrittweite, a = Assistenz (weniger = besser) */
+   w = Startgewicht, s = Schrittweite, a = Assistenz (weniger = besser)
+   x = gestrichen (nicht mehr auswählbar, bleibt für Verlauf und Auswertung) */
 const GRP=['Geräte','Seilzug','Hanteln','Core'];
 const MUSC=['Beine','Hüfte','Brust','Rücken','Schultern','Arme','Rumpf'];
 const EX0=[
@@ -211,12 +212,13 @@ const EX0=[
  {id:'beinbeuger',n:'Beinbeuger',g:'Geräte',m:'Beine',t:'w',w:80,s:5},
  {id:'adduktoren',n:'Adduktoren',g:'Geräte',m:'Hüfte',t:'w',w:80,s:5},
  {id:'abduktoren',n:'Abduktoren',g:'Geräte',m:'Hüfte',t:'w',w:80,s:5},
- {id:'wadenheben',n:'Wadenheben (Gerät)',g:'Geräte',m:'Beine',t:'w',w:80,s:5},
- {id:'butterfly',n:'Butterfly',g:'Geräte',m:'Brust',t:'w',w:45,s:2.5},
+ {id:'wadenheben',x:1,n:'Wadenheben (Gerät)',g:'Geräte',m:'Beine',t:'w',w:80,s:5},
+ {id:'butterfly',x:1,n:'Butterfly',g:'Geräte',m:'Brust',t:'w',w:45,s:2.5},
  {id:'reversebf',n:'Reverse Butterfly',g:'Geräte',m:'Schultern',t:'w',w:45,s:2.5},
- {id:'brustpresse',n:'Brustpresse',g:'Geräte',m:'Brust',t:'w',w:45,s:2.5},
- {id:'schulterpresse',n:'Schulterpresse',g:'Geräte',m:'Schultern',t:'w',w:45,s:2.5},
- {id:'latzug',n:'Latzug',g:'Geräte',m:'Rücken',t:'w',w:45,s:2.5},
+ {id:'brustpresse',x:1,n:'Brustpresse',g:'Geräte',m:'Brust',t:'w',w:45,s:2.5},
+ {id:'schulterpresse',x:1,n:'Schulterpresse',g:'Geräte',m:'Schultern',t:'w',w:45,s:2.5},
+ {id:'latzug',x:1,n:'Latzug',g:'Geräte',m:'Rücken',t:'w',w:45,s:2.5},
+ {id:'trizeps_m',n:'Trizepsmaschine',g:'Geräte',m:'Arme',t:'w',w:45,s:2.5,ds:3,dv:12},
  {id:'rudern',n:'Rudern (Gerät)',g:'Geräte',m:'Rücken',t:'w',w:45,s:2.5},
  {id:'pullup_sup',n:'Pull-Up (supported)',g:'Geräte',m:'Rücken',t:'w',w:20,s:2.5,a:1},
  {id:'bauch',n:'Bauchmuskeln (Gerät)',g:'Geräte',m:'Rumpf',t:'w',w:40,s:2.5},
@@ -234,8 +236,6 @@ const EX0=[
  {id:'seitheben',n:'Seitheben',g:'Hanteln',m:'Schultern',t:'w',w:6,s:1},
  {id:'slrdl',n:'Single-Leg Romanian Deadlift',g:'Hanteln',m:'Beine',t:'w',w:null,s:1,ds:3,dv:8,vs:1},
  {id:'hiphinge',n:'Hip Hinge mit Gewicht',g:'Hanteln',m:'Hüfte',t:'w',w:null,s:1,ds:3,dv:8,vs:1},
- {id:'rueckenbank',n:'Rückenstrecker (Schrägbank)',g:'Core',m:'Rücken',t:'w',w:15,s:2.5},
- {id:'pullups',n:'Pull-ups',g:'Core',m:'Rücken',t:'r'}
 ];
 /* Seilzug-Gewichtsstapel FitX (Foto 25.11.2026): 1,25 kg, dann je +2,5 kg; sichtbar bis 48,75 kg – darüber unbekannt */
 const CABLE=Array.from({length:20},(_,i)=>1.25+i*2.5);
@@ -243,7 +243,7 @@ const CABLE_MAX=CABLE[CABLE.length-1];
 const isCable=ex=>!!ex&&ex.g==='Seilzug'&&ex.t==='w';
 /* nächstliegende Stufe; bei Gleichstand die niedrigere. Werte über dem sichtbaren Stapel bleiben unverändert. */
 function snapCable(w){if(!(w>0)||w>CABLE_MAX+1.25)return w;let b=CABLE[0];for(const c of CABLE){if(Math.abs(c-w)<Math.abs(b-w)-1e-9)b=c}return b}
-const GRPM=['Mobility','Stability'];
+const GRPM=['Mobility','Stability','Core'];
 /* Mi·Sta: t=Halten (Sätze×s) · sr=Sätze×Wdh. · w=Sätze×Wdh.×Stufe/kg · u=Einheitenname · ds/dv=Default Sätze/Wert */
 const EXM=[
  {id:'deepsquat',n:'Deep Squat Hold',g:'Mobility',m:'Hüfte',k:'mobi',t:'t',ds:2,dv:60},
@@ -261,7 +261,9 @@ const EXM=[
  {id:'deadbug',n:'Dead Bug',g:'Stability',m:'Rumpf',k:'mobi',t:'sr',ds:3,dv:10},
  {id:'pallof',n:'Pallof Press (Theraband)',g:'Stability',m:'Rumpf',k:'mobi',t:'w',u:'Band-Stufe',w:2,s:1,ds:3,dv:10},
  {id:'glutebridge',n:'Hüftbrücke (Glute Bridge)',g:'Stability',m:'Hüfte',k:'mobi',t:'sr',ds:3,dv:12},
- {id:'einbein',n:'Einbeinstand (Balance)',g:'Stability',m:'Beine',k:'mobi',t:'t',ds:3,dv:30}
+ {id:'einbein',n:'Einbeinstand (Balance)',g:'Stability',m:'Beine',k:'mobi',t:'t',ds:3,dv:30},
+ {id:'rueckenbank',n:'Rückenstrecker (Schrägbank)',g:'Core',m:'Rücken',k:'mobi',t:'w',w:15,s:2.5},
+ {id:'pullups',n:'Pull-ups',g:'Core',m:'Rücken',k:'mobi',t:'r'}
 ];
 /* Piktogramme (Strichfiguren) */
 const SV=b=>`<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
@@ -315,11 +317,12 @@ const ICONS={
  dumbbell:SV('<path d="M10 24H38"/>'+'<path d="M13 14V34M35 14V34" stroke-width="6"/><path d="M6 19V29M42 19V29"/>'),
  tab:SV('<circle cx="24" cy="8" r="4" fill="currentColor" stroke="none"/><path d="M24 13V30M24 19L13 12M24 19L35 12M24 30V44M24 30L33 36L25 40"/>')
 };
+ICONS.trizeps_m=ICONS.trizeps;
 const exIcon=ex=>`<span class="exic">${ICONS[ex.id]||(ex.k==='mobi'?ICONS.tab:ICONS.dumbbell)}</span>`;
 const allEx=()=>[...EX0,...EXM,...(S.settings.custom||[])];
 const exById=id=>allEx().find(e=>e.id===id);
 const exName=(id,fallback)=>exById(id)?.n||fallback||id;
-const visibleEx=()=>allEx().filter(e=>!(S.settings.hidden||[]).includes(e.id));
+const visibleEx=()=>allEx().filter(e=>!e.x&&!(S.settings.hidden||[]).includes(e.id));
 
 const MODES={tm:{n:'Laufband',ic:'🏃',c:'var(--c-tm)',cc:'#15130e'},run:{n:'Outdoor-Lauf',ic:'🌳',c:'var(--c-run)',cc:'#ffc400'},bike:{n:'Indoor-Bike',ic:'🚴',c:'var(--c-bike)',cc:'#b27000'},row:{n:'Rudergerät',ic:'🚣',c:'var(--c-row)',cc:'#2f5fd0'}};
 const MODE_KEYS=Object.keys(MODES);
@@ -800,6 +803,8 @@ function saveZ2(){
 let D=(()=>{try{const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||'null');if(d&&d.items)return d}catch(e){}return {date:today(),items:{}}})();
 const saveDraft=()=>{try{localStorage.setItem(DRAFT_KEY,JSON.stringify(D))}catch(e){}};
 let DM=(()=>{try{const d=JSON.parse(localStorage.getItem(DRAFT_KEY+'.m')||'null');if(d&&d.items)return d}catch(e){}return {date:today(),items:{}}})();
+/* Entwürfe: gestrichene Übungen raus, verschobene (Core → Mi·Sta) nicht mehr im falschen Tab */
+for(const [dr,mobi] of [[D,false],[DM,true]])for(const id of Object.keys(dr.items)){const ex=exById(id);if(ex&&(ex.x||(ex.k==='mobi')!==mobi))delete dr.items[id]}
 const saveDraftM=()=>{try{localStorage.setItem(DRAFT_KEY+'.m',JSON.stringify(DM))}catch(e){}};
 const drOf=el=>el&&el.dataset&&el.dataset.dr==='m'?DM:D;
 const sdr=dr=>dr===DM?saveDraftM():saveDraft();
@@ -1153,7 +1158,7 @@ function pageSet(){
     <div class="field"><label>Körpergewicht (kg)</label><input type="number" step="0.1" data-set="bw" value="${st.bw}"></div></div>
     <p class="tiny muted">Körpergewicht wird für Pull-ups mit Assistenz (Volumen, 1RM) gebraucht.</p></div>
   <div class="card"><h2>🏋️ Übungen</h2><p class="small muted">Häkchen = in der Kraft-Liste sichtbar. Alte Daten bleiben beim Ausblenden erhalten.</p>
-    ${[...GRP,...GRPM].map(g=>{const l=allEx().filter(e=>e.g===g);return l.length?`<div class="lbl" style="margin:12px 0 4px">${g}</div>${l.map(e=>`<label class="row sp" style="padding:6px 0"><span>${esc(e.n)} ${e.id.startsWith('c_')?'<span class="tag">eigen</span>':''}</span><span class="row"><input type="checkbox" data-a="exvis" data-id="${e.id}" ${hid.includes(e.id)?'':'checked'} style="width:22px;height:22px;accent-color:#15130e">${e.id.startsWith('c_')?`<button class="btn sm danger" data-a="exdel" data-id="${e.id}">✕</button>`:''}</span></label>`).join('')}`:''}).join('')}
+    ${[...GRP,...GRPM].filter((g,i,a)=>a.indexOf(g)===i).map(g=>{const l=allEx().filter(e=>e.g===g&&!e.x);return l.length?`<div class="lbl" style="margin:12px 0 4px">${g}</div>${l.map(e=>`<label class="row sp" style="padding:6px 0"><span>${esc(e.n)} ${e.id.startsWith('c_')?'<span class="tag">eigen</span>':''}</span><span class="row"><input type="checkbox" data-a="exvis" data-id="${e.id}" ${hid.includes(e.id)?'':'checked'} style="width:22px;height:22px;accent-color:#15130e">${e.id.startsWith('c_')?`<button class="btn sm danger" data-a="exdel" data-id="${e.id}">✕</button>`:''}</span></label>`).join('')}`:''}).join('')}
     <div class="hr"></div><h3>Eigene Übung hinzufügen</h3>
     <div class="form2" style="margin-top:10px">
       <div class="field"><label>Name</label><input type="text" id="x-n" placeholder="z. B. Kreuzheben"></div>
@@ -1186,7 +1191,7 @@ function demoData(){
     const mon=addDays(start,w*7);
     if(Math.random()>.12)mk(mon,{kind:'hiit',n:w<6?4:4,m:3,speed:+(12+w*.1+r(-.1,.1)).toFixed(1),hf:Math.round(r(165,174))});
     [2,4].forEach(dd=>{const d=addDays(mon,dd);if(d>today()||Math.random()<.15)return;
-      const ids=dd===2?['beinpresse','beinstrecker','adduktoren','abduktoren','squat','plank']:['butterfly','reversebf','latzug','facepull','trizeps','pullup_sup','sideplank'];
+      const ids=dd===2?['beinpresse','beinstrecker','adduktoren','abduktoren','squat','plank']:['reversebf','rudern','facepull','trizeps','trizeps_m','pullup_sup'];
       mk(d,{kind:'kraft',items:ids.map(id=>{const e=exById(id);
         if(e.t==='t')return {ex:id,n:e.n,sets:3,sec:Math.round(50+w*2+r(0,8))};
         let w0=e.id==='pullup_sup'?Math.max(5,20-w*1.25):Math.round((e.w+w*e.s*.5)/e.s)*e.s;if(isCable(e))w0=snapCable(w0);
@@ -1309,7 +1314,7 @@ const A={
   gotoz2(){setTimeout(()=>$('#z2card')?.scrollIntoView({behavior:'smooth'}),60)},
   saveHiit,saveZ2,saveKraft,
   extoggle(el){const dr=drOf(el),id=el.dataset.id,ex=exById(id);if(!ex)return;if(dr.items[id])delete dr.items[id];else dr.items[id]=defItem(ex);sdr(dr);render()},
-  likeLast(el){const m=el&&el.dataset.dr==='m',dr=m?DM:D,l=sortedDesc().find(s=>s.kind===(m?'mobi':'kraft'));if(!l)return;dr.items={};(l.items||[]).forEach(i=>{const ex=exById(i.ex);if(ex&&!(S.settings.hidden||[]).includes(ex.id))dr.items[ex.id]=defItem(ex)});sdr(dr);render()},
+  likeLast(el){const m=el&&el.dataset.dr==='m',dr=m?DM:D,l=sortedDesc().find(s=>s.kind===(m?'mobi':'kraft'));if(!l)return;dr.items={};(l.items||[]).forEach(i=>{const ex=exById(i.ex);if(ex&&!ex.x&&!(S.settings.hidden||[]).includes(ex.id)&&(m?ex.k==='mobi':!ex.k))dr.items[ex.id]=defItem(ex)});sdr(dr);render()},
   clearDraft(el){if(el&&el.dataset.dr==='m'){DM={date:today(),items:{}};saveDraftM()}else{D={date:today(),items:{}};saveDraft()}render()},
   hfilter(el){ui.hfilter=el.dataset.v;render()},
   edit(el){const s=S.sessions.find(x=>x.id===el.dataset.id);if(s)editSheet(s)},
