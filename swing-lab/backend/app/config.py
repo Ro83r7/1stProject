@@ -33,6 +33,12 @@ class Settings:
     # Tracking-Defaults
     default_frame_step: int = int(_env("SWING_FRAME_STEP", "3"))
     proxy_max_side: int = int(_env("SWING_PROXY_MAX_SIDE", "1280"))
+    # "genau": im Schwung drei Pose-Durchläufe je Frame (großes + mittleres Modell), "schnell": nur einer
+    pose_precision: str = _env("SWING_POSE_PRECISION", "genau")
+    pose_model_heavy_url: str = _env(
+        "SWING_POSE_MODEL_HEAVY_URL",
+        "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/"
+        "pose_landmarker_heavy.task")
     pose_model_url: str = _env(
         "SWING_POSE_MODEL_URL",
         "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"

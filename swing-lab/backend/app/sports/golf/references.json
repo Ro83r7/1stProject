@@ -1,13 +1,18 @@
 {
   "sport": "golf",
-  "version": "2026-12-mvp-1",
+  "version": "2026-12-2",
   "label": "Gute Spieler / Tour-Niveau (Erwachsene)",
   "disclaimer": "Orientierungswerte aus Lehr- und Fachliteratur, im MVP lokal gepflegt und pro Mandant überschreibbar. Werte schwanken je nach Schläger, Körperbau und Stil. Keine medizinische Beratung.",
   "verified": false,
   "sources": {
     "tour_tempo": {
       "title": "Novosel, J. & Garrity, J. (2004): Tour Tempo – Golf's Last Secret Finally Revealed",
-      "note": "Tour-Spieler schwingen mit einem Rückschwung-zu-Abschwung-Verhältnis von etwa 3:1 (z. B. 24/8 Frames bei 30 fps)."
+      "note": "Klassische Regel: Rückschwung zu Abschwung etwa 3:1 (z. B. 24/8 Frames bei 30 fps)."
+    },
+    "tour_tempo_measured": {
+      "title": "MyGolfSpy: „The Ideal Tempo Is 3 to 1“ – Myth or Fact?",
+      "url": "https://mygolfspy.com/news-opinion/the-ideal-tempo-is-3-to-1-myth-or-fact-heres-what-tour-players-do/",
+      "note": "Messungen an Tour-Spielern mit dem Driver: Rückschwung im Mittel rund 0,87 s, Abschwung rund 0,23 s, also eher 4:1 – mit großer Streuung. Deshalb gilt hier 3:1 bis 4:1 als gut."
     },
     "x_factor": {
       "title": "McLean, J.: X-Factor-Konzept (Golf Magazine, 1992) und Folgeliteratur",
@@ -29,6 +34,6 @@
     "head_move":     {"pro": 4,   "green": [0, 6],     "yellow": [0, 12],   "sources": ["tpi", "coach_default"]},
     "hip_turn":      {"pro": 45,  "green": [37, 55],   "yellow": [28, 65],  "sources": ["x_factor"]},
     "shoulder_turn": {"pro": 90,  "green": [80, 105],  "yellow": [65, 115], "sources": ["x_factor"]},
-    "tempo_ratio":   {"pro": 3.0, "green": [2.7, 3.3], "yellow": [2.3, 3.8], "sources": ["tour_tempo"]}
+    "tempo_ratio":   {"pro": 3.5, "green": [2.8, 4.3], "yellow": [2.3, 5.2], "sources": ["tour_tempo_measured", "tour_tempo"]}
   }
 }

@@ -79,7 +79,7 @@ def build_report(*, evaluation: dict, player: str, sport: str, brand: str, accen
     c.drawCentredString(cx, cy + 20, "SESSION-SCORE")
     c.setFillColor(TXT)
     c.setFont("Helvetica-Bold", 30)
-    c.drawCentredString(cx, cy - 8, "–" if score is None else f"{score:.0f}")
+    c.drawCentredString(cx, cy - 8, "–" if score is None else f"{int(score + 0.5)}")
     c.setFillColor(LABEL.get(lab, MUTED))
     c.setFont("Helvetica-Bold", 11)
     c.drawCentredString(cx, cy - 25, lab)
@@ -112,6 +112,9 @@ def build_report(*, evaluation: dict, player: str, sport: str, brand: str, accen
                    "knee_flex": "Kniebeugung", "head_move": "Kopfbewegung", "hip_turn": "Hüftdrehung",
                    "shoulder_turn": "Schulterdrehung", "tempo_ratio": "Rhythmus (Tempo)"}
     row_h = 17.5
+    pms = [s_.get("plus_minus", {}) for s_ in evaluation.get("swings", [])]
+    pm_of = {k: sorted(p_[k] for p_ in pms if k in p_)[sum(k in p_ for p_ in pms) // 2] for k in ratings
+             if any(k in p_ for p_ in pms)}
     for mid, r in ratings.items():
         yy -= row_h
         c.setStrokeColor(LINE)
@@ -121,7 +124,16 @@ def build_report(*, evaluation: dict, player: str, sport: str, brand: str, accen
         c.setFont("Helvetica", 9.5)
         c.drawString(cols[0], yy + 1, short_names.get(mid, metrics.get(mid, {}).get("short", mid)))
         c.setFont("Helvetica-Bold", 9.5)
-        c.drawString(cols[1], yy + 1, fmt(mid, values.get(mid)))
+        val = fmt(mid, values.get(mid))
+        c.drawString(cols[1], yy + 1, val)
+        pm = pm_of.get(mid)
+        if pm is not None and values.get(mid) is not None:
+            dec = metrics.get(mid, {}).get("decimals", 0)
+            step = 0.5 * 10 ** -dec
+            c.setFont("Helvetica", 7)
+            c.setFillColor(MUTED)
+            c.drawString(cols[1] + c.stringWidth(val, "Helvetica-Bold", 9.5) + 3, yy + 1,
+                         "± " + f"{max(pm, step):.{max(dec, 1) if pm < 1 else dec}f}".replace(".", ","))
         c.setFont("Helvetica", 9.5)
         c.setFillColor(MUTED)
         c.drawString(cols[2], yy + 1, fmt(mid, r.get("pro")))
@@ -130,6 +142,11 @@ def build_report(*, evaluation: dict, player: str, sport: str, brand: str, accen
         c.setFillColor(TXT)
         c.setFont("Helvetica", 8.5)
         c.drawString(cols[3] + 14, yy + 1.5, RATING_WORD.get(r["rating"], "–"))
+    if any(v is not None for v in pm_of.values()):
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica", 7)
+        c.drawString(m, yy - 14, "± heißt: So stark schwankt der Wert, wenn man dasselbe Video noch einmal misst.")
+        yy -= 8
     table_bottom = yy - 10
 
     # ---------------- Session-Chart ----------------

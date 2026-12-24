@@ -42,6 +42,17 @@ export async function renderNew(el) {
           <button data-value="down_the_line">Down-the-Line</button>
         </div>
         <small class="hint">Face-On: Kamera schaut auf die Brust. Down-the-Line: Kamera hinter dem Spieler, Blick Richtung Ziel.</small>
+        <details>
+          <summary>So filmst du richtig (macht die Messung viel genauer)</summary>
+          <ul class="film-tips">
+            <li><b>Mindestens 60 Bilder pro Sekunde:</b> iPhone → Einstellungen → Kamera → Video aufnehmen → 1080p mit 60 fps. Dann ist der Schläger viel schärfer.</li>
+            <li><b>Zeitlupe (Slo-Mo)</b> zeigt noch mehr Details, aber das iPhone spielt Anfang und Ende oft schneller ab. Dann stimmt der Tempo-Wert nicht. Stell in der Fotos-App vorher den ganzen Clip auf Zeitlupe.</li>
+            <li><b>Stativ auf Handhöhe</b>, Kamera gerade halten, nicht mitschwenken.</li>
+            <li><b>Down-the-Line:</b> 3 bis 4 m hinter dir, genau auf der Linie deiner Hände, parallel zum Ziel. Schon ein schräger Winkel täuscht Fehler vor.</li>
+            <li><b>Face-On:</b> 3 bis 4 m vor dir, auf Höhe der Brustmitte.</li>
+            <li><b>Platz lassen:</b> Auch oben muss der ganze Schläger im Bild bleiben.</li>
+          </ul>
+        </details>
         <label>Art des Videos</label>
         <div class="seg" id="mode" data-value="clip">
           <button class="on" data-value="clip">Einzel-Clip</button>

@@ -52,6 +52,7 @@ JOINT_DOTS = [NOSE, L_SHOULDER, R_SHOULDER, L_ELBOW, R_ELBOW, L_WRIST, R_WRIST,
 class PoseSample:
     lm: np.ndarray     # (33, 4)
     world: np.ndarray  # (33, 3)
+    spread: np.ndarray | None = None  # (33,) Streuung mehrerer Durchläufe in Bildhöhen, None = nur ein Durchlauf
 
 
 @dataclass

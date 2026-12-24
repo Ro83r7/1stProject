@@ -1,4 +1,4 @@
-"""API-Tests: Mandantentrennung + kompletter Workflow (Upload → Tracking → Bewertung → 3 Exporte) im MOCK-Modus."""
+"""API-Tests: Mandantentrennung + kompletter Workflow (Upload → Tracking → Bewertung → 4 Exporte) im MOCK-Modus."""
 import time
 
 import pytest
@@ -51,7 +51,8 @@ def test_full_workflow(client, blank_video):
     a = _wait(client, f"/api/analyses/{a['id']}", {"done"})
     assert a["status"] == "done" and a["results"]["session"]["score"] is not None
 
-    for kind, mime in [("coach_video", "video/mp4"), ("session_video", "video/mp4"), ("report_pdf", "application/pdf")]:
+    for kind, mime in [("coach_video", "video/mp4"), ("session_video", "video/mp4"), ("report_pdf", "application/pdf"),
+                       ("positions", "image/jpeg")]:
         e = client.post(f"/api/analyses/{a['id']}/exports", json={"kind": kind}).json()
         e = _wait(client, f"/api/exports/{e['id']}", {"done"}, timeout=300)
         assert e["status"] == "done", e["error"]

@@ -19,6 +19,7 @@ from ...pipeline.calibration import Calibration
 from ...pipeline.pose.base import (L_ANKLE, L_HIP, L_KNEE, L_SHOULDER, R_ANKLE, R_HIP, R_KNEE, R_SHOULDER)
 from ...pipeline.track import PoseTrack
 from ..base import AnalysisContext, Segment
+from . import positions as pos
 
 
 def _angle_deg(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -157,9 +158,27 @@ def compute(track: PoseTrack, seg: Segment, calib: Calibration, ctx: AnalysisCon
     methods["hand_path"] = "2D-Bogenlänge der Hände Start→Top, kalibriert (Tiefe fehlt → Untergrenze)"
 
     back = (e["top"] - e["takeaway"]) / fps
-    down = (e["impact"] - e["top"]) / fps
+    down = (seg.fine.get("impact", e["impact"]) - e["top"]) / fps
     ratio = back / down if down > 0 else float("nan")
-    methods["tempo"] = "Frames Rückschwung ÷ Frames Abschwung"
+    methods["tempo"] = "Zeit Rückschwung ÷ Zeit Abschwung" + (" (Treffmoment aus der Schlägerkopf-Bahn)"
+                                                              if "impact" in seg.fine else "")
+
+    P = pos.find(track, seg)
+    plane_p5 = plane_imp = hip_shift = lag = None
+    if dtl:     # nur in der Blickrichtung messbar, in der die Größe in der Bildebene liegt
+        el0 = pos.shaft_elevation(track, e["address"], 3)
+        plane_imp = pos.shaft_elevation(track, e["impact"], 1) - el0
+        if "P5" in P:
+            plane_p5 = pos.shaft_elevation(track, P["P5"]["frame"], 1) - el0
+        hip = track.hips_px()[:, 0]
+        toe = np.nanmedian(track.lm[addr][:, [31, 32], 0] - track.lm[addr][:, [29, 30], 0])   # Zehen = Ballseite
+        hip_shift = float((_nanmed(hip[_win(e["impact"], fps, 0.02, 0.02, F)]) - _nanmed(hip[addr]))
+                          * np.sign(toe) / calib.px_per_cm)
+        methods["plane_p5"] = methods["plane_impact"] = "2D-Schaftwinkel im Bild (Down-the-Line), gemessen am Schläger"
+        methods["hip_shift"] = "2D-Verschiebung der Hüftmitte zur Ballseite, kalibriert"
+    elif "P5" in P:
+        lag = pos.wrist_angle(track, P["P5"]["frame"])
+        methods["wrist_lag"] = "2D-Winkel Unterarm–Schaft (Face-On)"
 
     def r(v, d=1):
         return None if v is None or not math.isfinite(v) else round(float(v), d)
@@ -176,7 +195,14 @@ def compute(track: PoseTrack, seg: Segment, calib: Calibration, ctx: AnalysisCon
             "backswing_s": r(back, 2),
             "downswing_s": r(down, 2),
             "hand_path": r(hand_path, 0),
+            "plane_p5": r(plane_p5),
+            "plane_impact": r(plane_imp),
+            "hip_shift": r(hip_shift),
+            "wrist_lag": r(lag),
         },
+        "positions": P,
+        "notes": (["Das Video ist vermutlich eine Zeitlupe: Die Sekunden-Werte gelten nicht. Das Tempo-Verhältnis stimmt "
+                   "nur, wenn der ganze Clip gleich stark verlangsamt ist."] if math.isfinite(down) and down > 0.5 else []),
         "methods": methods,
     }
 

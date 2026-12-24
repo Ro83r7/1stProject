@@ -2,7 +2,7 @@
 
 Web-App zur Golfschwung-Analyse, nutzbar auf **Mac und iPhone** im Browser. Läuft komplett lokal auf deinem Mac:
 Video hochladen → Pose-Tracking → Kontrollbilder prüfen → Kennzahlen, Pro-Vergleich und Coaching-Feedback →
-**Coach-Video (MP4)**, **Session-Video (MP4)** und **One-Page-Report (PDF)**.
+**Coach-Video (MP4)**, **Session-Video (MP4)**, **Positions-Poster P1–P10 (JPG)** und **One-Page-Report (PDF)**.
 
 ---
 
@@ -17,7 +17,7 @@ cd swing-lab
 ```
 
 Beim ersten Start wird eine virtuelle Umgebung (`.venv`) angelegt und alles installiert (1–3 Min.).
-Das Pose-Modell von MediaPipe (~9 MB) lädt beim ersten Start automatisch herunter.
+Die Pose-Modelle von MediaPipe (~9 MB und ~30 MB) laden beim ersten Start bzw. bei der ersten Analyse automatisch herunter.
 **ffmpeg wird mitgeliefert** (über `imageio-ffmpeg`) – Homebrew ist dafür nicht nötig.
 
 Danach im Browser öffnen: **http://localhost:8000**
@@ -43,11 +43,12 @@ Auf dem iPhone kannst du im Upload-Feld direkt **aus der Mediathek wählen oder 
 | **1 Setup** | Spieler wählen/anlegen, **Körpergröße in cm** (Umrechnung in Zoll/Fuß wird angezeigt), Video, Perspektive (Face-On / Down-the-Line), Einzel-Clip oder Range-Session. Erweitert: jedes n-te Frame (Standard 3), Tracking-Engine. |
 | **2 Tracking** | Pose je n-tem Frame (13 Gelenkpunkte: Nase, Schultern, Ellbogen, Handgelenke, Hüften, Knie, Knöchel), Schwungerkennung, dann **jeder Schwung noch einmal mit voller Bildrate** (zeitliches Tracking), Glättung & Plausibilitäts-Checks (siehe unten), Kalibrierung, Schläger & Ball. |
 | **3 Sichtprüfung** | Kontroll-Standbilder (Ansprechen / Top / Treffmoment je Schwung) mit eingezeichneten Linien + Tracking-Details. Erst wenn alles passt: „Bewertung starten“ – sonst Einstellungen ändern und neu tracken. |
-| **4 Ergebnis** | Session-Score, 2 Stärken, 1 wichtigster Tipp, 2-Zeilen-Stilvergleich, 3 Drills · **Zahlen**: 1 Zeile pro Schwung, bester/schwächster markiert, Ein-Zeilen-Zusammenfassung · **Pro-Vergleich** mit Ampel, Messmethode und Quelle · **Export** der 3 Dateien. |
+| **4 Ergebnis** | Session-Score, 2 Stärken, 1 wichtigster Tipp, 2-Zeilen-Stilvergleich, 3 Drills · **Zahlen**: 1 Zeile pro Schwung, bester/schwächster markiert, Ein-Zeilen-Zusammenfassung · **Pro-Vergleich** mit Ampel, Messmethode und Quelle · **Positionen** P1–P10 als Bilder mit Schaftebene · **Export** der 4 Dateien. |
 
 **Aufnahme-Tipps:** Stativ, ganzer Körper inkl. Füße und Schläger im Bild, gutes Licht, Video beginnt vor dem
 Ausholen. Face-On ist am besten für Kopfbewegung und Tempo, Down-the-Line für Rückenwinkel und Knie.
-60 fps oder mehr verbessert die Tempo-Messung.
+60 fps oder mehr verbessert die Tempo-Messung. Bitte normale Videos statt Zeitlupe: iPhone-Zeitlupen spielen einen
+Teil langsamer ab, dann stimmt das Tempo nicht. Kamera waagerecht, etwa auf Handhöhe.
 
 ## 4. Was läuft echt – und was ist Platzhalter? (Transparenz)
 
@@ -61,7 +62,9 @@ Auch in der App unter **Einstellungen → Funktionsstatus** sichtbar; MOCK-Ergeb
 | Kalibrierung über Körpergröße | ✅ echt (Beinlänge ÷ 0,491, Anthropometrie nach Winter) | Referenzobjekt / Mehrkamera |
 | Spine Angle, Knee Bend, Kopfbewegung, Tempo-Ratio | ✅ echt (2D bzw. MediaPipe-3D je Perspektive, Methode wird angezeigt) | Mehrkamera-Fusion |
 | Hüft-/Schulterdrehung | 🟡 **Schätzung** aus 1 Kamera (Winkel aus scheinbarer Linienbreite) | Face-On + DTL synchron fusionieren |
-| Schläger-Tracking | 🟡 **Bildanalyse** (Schaftlinien in allen Richtungen, zeitlich optimiert, Kalman-geglättet); verdeckte Phasen interpoliert, sonst Heuristik (Führungsarm + Handgelenkwinkel) | trainiertes Schlägerkopf-/Schaft-Modell |
+| Schläger-Tracking | ✅ **eigenes neuronales Netz** (ShaftNet, 1,8 MB, läuft lokal) + zeitliche Verfolgung. Kurz verdeckte Stellen werden geschätzt und gestrichelt gezeichnet, längere bleiben leer. Sieht das Netz zu wenig, greift die alte Linien-Suche mit Hinweis in der App | mehr echte Trainingsbilder, 240 fps |
+| P-Positionen P1–P10, Schaftebene (Down-the-Line), Handgelenk-Winkel (Face-On), Hüfte zum Ball | ✅ gemessen im Bild (2D), **ohne Ampel**, weil verlässliche Vergleichswerte für eine Kamera fehlen | Mehrkamera |
+| Messgenauigkeit „±“ | 🟡 **Wiederholbarkeit**: 16 Rechnungen mit leicht verrauschten Punkten. Zeigt, wie stark ein Wert wackelt, nicht den Fehler gegenüber einem 3D-Labor | Vergleich mit 3D-System |
 | Ball-Tracking | 🟡 **Heuristik** (Hough-Kreise in Ansprechposition) | Ballflug, Launch-Daten |
 | Pro-Referenzwerte | 🟡 **lokal** (`sports/golf/references.json`, mit Quellenangaben, pro Mandant überschreibbar) | Live-Web-Recherche (`WebResearchReferenceProvider` vorbereitet) |
 | Linkshänder | ✅ echt: Messung & Pro-Vergleich in Rechtshänder-Norm (Spiegelung an der Hochachse); Videos/PDF optional gespiegelt exportierbar | – |
@@ -79,28 +82,39 @@ Auch in der App unter **Einstellungen → Funktionsstatus** sichtbar; MOCK-Ergeb
 
 Damit Körperlinien und Schlägerpfad nicht „springen“, arbeitet das Tracking in mehreren Stufen:
 
-1. **Volle Bildrate im Schwung:** Grob wird jedes n-te Frame getrackt (schnell). Jeder gefundene Schwung
-   (Ansprechen − 0,3 s … Ende + 0,5 s) wird danach mit **jedem Frame** im Video-Modus von MediaPipe getrackt –
-   das Modell nutzt dabei die Vorframes und ist dadurch deutlich stabiler als Einzelbilder.
+1. **Volle Bildrate und drei Durchläufe im Schwung:** Grob wird jedes n-te Frame getrackt (schnell). Jeder gefundene
+   Schwung (Ansprechen − 0,3 s … Ende + 0,5 s) wird danach mit **jedem Frame** dreimal ausgewertet (großes Modell mit und
+   ohne Vorwissen, mittleres Modell). Der Median zählt; wo sich die Durchläufe uneinig sind, vertraut der Glätter dem Bild
+   weniger. Schneller, aber unruhiger: `SWING_POSE_PRECISION=schnell`.
 2. **Plausibilitäts-Checks:** vertauschte linke/rechte Körperseite wird erkannt und korrigiert; Gelenkpunkte mit
    unmöglicher Knochenlänge (z. B. Handgelenk springt 80 px weg) werden verworfen.
-3. **Kalman-RTS-Glätter** (vorwärts + rückwärts, Bewegungsmodell mit konstanter Beschleunigung, Sichtbarkeit als
-   Messgenauigkeit): Rauschen weg, schnelle Bewegungen bleiben erhalten (Handgelenke dürfen schneller sein als
-   Hüfte oder Kopf). Einzelne Ausreißer (> 5 σ) werden übersprungen. Lücken werden nur bis 0,5 s überbrückt.
-4. **Schläger:** Schaft-Kandidaten werden in jedem Frame in *allen* Richtungen durch den Griff gesucht
-   (Unterarm-Kanten ausgeschlossen, Hell/Dunkel-Kanten wie Horizont oder Fairway-Streifen über das
-   Helligkeitsprofil quer zur Linie aussortiert). Eine **dynamische Programmierung** wählt über den ganzen
-   Schwung die zeitlich stimmigste Folge (der Schlägerkopf darf nur so schnell springen, wie es die
-   Handgeschwindigkeit erlaubt). Geglättet wird der Schlägerkopf als **Vektor** relativ zum Griff, nicht als
-   Winkel – zeigt der Schaft auf die Kamera zu (Ende Rückschwung, Top bei Down-the-Line), wird er im Bild nur
-   kürzer statt falsch herum zu drehen. Kurze Lücken (≤ 0,1 s) überbrückt der Kalman-Glätter, längere verdeckte
-   Abschnitte zwischen zwei sichtbaren Schaftlagen werden geradlinig interpoliert; davor/danach blendet die
-   Arm-Heuristik weich ein.
-5. **Rückschwung-Start** aus der Bildbewegung am Schlägerkopf (die Hände bewegen sich anfangs kaum).
-6. Der Schlägerkopf-Pfad im Coach-Video wird zwischen den Frames als Kreisbogen gezeichnet.
+3. **Kalman-RTS-Glätter** (vorwärts + rückwärts, Bewegungsmodell mit konstanter Beschleunigung, Uneinigkeit der Durchläufe
+   als Messgenauigkeit): Rauschen weg, schnelle Bewegungen bleiben erhalten. Einzelne Ausreißer (> 5 σ) werden
+   übersprungen. Lücken werden nur bis 0,5 s überbrückt.
+4. **Schläger:** ShaftNet schlägt je Frame bis zu fünf Schläger vor. Eine **dynamische Programmierung** wählt die Folge, die
+   sicher erkannt *und* körperlich möglich ist (Kopftempo, Schlägerlänge, Griff an den Händen). Punkte neben der Bahn ihrer
+   Nachbarn fliegen raus, danach glättet ein Kalman-RTS-Filter: ruhig in langsamen Phasen, beweglich im Abschwung. Lücken
+   bis 0,3 s werden geschätzt und **gestrichelt** gezeichnet (im schnellen Abschwung nur bis 0,1 s), längere bleiben leer.
+5. **Rückschwung-Start** aus der Bildbewegung am Schlägerkopf, **Treffmoment** auf Bruchteile eines Frames genau.
+6. Der Schlägerkopf-Pfad wird als glatte Kurve durch die gemessenen Punkte gezeichnet (Rückschwung gelb, Abschwung orange).
 
-Testclip (Down-the-Line, 60 fps), vorher → nachher: Schlägerkopf-Ruckeln (99. Perzentil) 355 px → ~60 px,
-Hand-Ruckeln 22 → 14 px; Tempo 2,9 : 1 (Rückschwung-Start jetzt am Schlägerkopf erkannt).
+<!-- MESSUNG -->
+**Gemessen** an von Hand markierten Bildern, in denen der Schläger zu sehen ist (Abstand Schlägerkopf ↔ Markierung):
+
+| | Clip A (Linkshänder, 42 Bilder) vorher → jetzt | Clip B (fremder Clip, 32 Bilder) vorher → jetzt |
+|---|---|---|
+| Fehler Schlägerkopf, Median | 31 → **0,7 cm** | 30 → **1,2 cm** |
+| näher als 8 cm | 17 → **100 %** | 22 → **93 %** |
+| mehr als 25 cm daneben | 57 → **0 %** | 53 → **3 %** |
+| Schaftwinkel, Median-Fehler | 3,8 → **1,3°** | 4,2 → **1,0°** |
+| bewusst leer gelassen (nicht in den Zeilen oben) | 7 % | 9 % |
+
+Körperpunkte (nur Clip A, 12 markierte Bilder): Fehler am Handgelenk 4,1 → **3,5 cm** (größter 22 → **9 cm**), Sprünge
+über 12 px von Bild zu Bild 17 → **0**, Zittern der Arme 3,9 → **2,1 px**.
+
+Ehrlich dazu: Beide Clips waren nicht im Training, aber die Einstellungen der Verfolgung wurden an ihnen gewählt. Auf
+neuen Videos kann der Fehler größer sein. Schwächste Stelle ist der stark verwischte Abschwung in Clip B (bis 26 cm).
+<!-- /MESSUNG -->
 
 ## 5. Tech-Stack
 
@@ -127,19 +141,20 @@ swing-lab/
 │   │   └── repo.py             # TenantRepo erzwingt tenant_id-Filter bei jedem Zugriff
 │   ├── pipeline/               # sportartneutral
 │   │   ├── video_io.py         # Normalisieren (Proxy), Frames lesen, MP4 schreiben
-│   │   ├── pose/               # PoseProvider-Interface, MediaPipe, Mock, Registry
+│   │   ├── pose/               # PoseProvider-Interface, MediaPipe (3 Durchläufe, ensemble.py), Mock, Registry
 │   │   ├── track.py            # PoseTrack (Interpolation, Glättung, Persistenz .npz)
 │   │   ├── smoothing.py        # Seitentausch, Knochenlängen-Check, Kalman-RTS-Glätter
 │   │   ├── calibration.py      # Größe → px/cm
-│   │   ├── objects/club_ball.py
+│   │   ├── objects/            # shaft_net (Netz + shaftnet.onnx), club_track (Verfolgung), club_ball (Ball, Rückfallebene)
 │   │   ├── tracking.py         # Stufe 1 (Tracking + Kontrollbilder)
-│   │   └── render/             # Overlays, Standbilder, Seitenpanel, Coach-/Session-Video
+│   │   └── render/             # Overlays, Standbilder, Seitenpanel, Coach-/Session-Video, Poster
 │   ├── sports/
 │   │   ├── base.py             # SportPlugin-Interface (Segmente, Metriken, Referenzen, Feedback, Drills)
-│   │   └── golf/               # phases.py, metrics.py, references.json, drills.json, feedback.py
+│   │   └── golf/               # phases.py, positions.py (P1–P10), metrics.py, references.json, drills.json, feedback.py
 │   ├── services/               # Workflow (analysis_service), Bewertung (evaluation), Referenz-Provider
 │   ├── report/pdf_report.py    # One-Page-Report
 │   └── api/routes.py           # REST-API
+├── tools/shaftnet/             # Training des Schläger-Modells + Datenherkunft (nur zum Nachtrainieren)
 └── tests/                      # Pipeline-Genauigkeit (Mock-Sollwerte), Mandantentrennung, API-Workflow
 ```
 
@@ -178,8 +193,9 @@ python -m pytest -q tests
 Die Tests prüfen u. a., dass Schwünge des synthetischen Golfers (bekannte Sollwerte für Tempo, Hüft- und
 Schulterdrehung) in Face-On und Down-the-Line korrekt gefunden und gemessen werden, dass ein gespiegelter
 Linkshänder-Schwung dieselben Werte liefert wie der Rechtshänder-Schwung, dass das Pro-Matching passt, dass Mandanten
-getrennt sind und dass der komplette Workflow inkl. aller drei Exporte funktioniert. `test_smoothing.py` prüft
-Kalman-Glätter (Rauschen, Ausreißer, Lücken), Knochenlängen-Check, Seitentausch und die Schaft-Auswahl.
+getrennt sind und dass der komplette Workflow inkl. aller vier Exporte funktioniert. `test_smoothing.py` prüft
+Kalman-Glätter (Rauschen, Ausreißer, Lücken), Knochenlängen-Check, Seitentausch und die Schaft-Auswahl; `test_club.py` Schläger-Verfolgung
+(Fehltreffer, kurze/lange Verdeckung), Pose-Ensemble und P-Positionen an Bewegungen mit bekannten Sollwerten.
 
 ## 8. Bekannte Grenzen (MVP)
 
@@ -187,8 +203,9 @@ Kalman-Glätter (Rauschen, Ausreißer, Lücken), Knochenlängen-Check, Seitentau
 - Bei 30 fps entspricht 1 Frame ≈ 5 % des Abschwungs → Tempo-Ratio ±0,2. Höhere Bildrate hilft.
 - „Top“ = Ende der kurzen Pause der Hände oben (Übergang). Die Plateau-Mitte hatte bei Spielern mit Pause am Top
   das Tempo zu niedrig gemessen (Testclip: 2,0 statt 2,9).
-- Schläger am **Top bei Down-the-Line** meist verdeckt bzw. stark verkürzt: dort wird interpoliert, nicht gemessen.
-  Im späten Finish (Schläger hinter dem Rücken) greift wieder die Arm-Heuristik.
+- Schläger: Bei starker Bewegungsunschärfe (Treffmoment mit 30 fps oder wenig Licht) und wenn er hinter dem Körper
+  verschwindet, fehlen Punkte. Dann bleibt der Pfad dort gestrichelt oder leer, und P-Positionen können fehlen.
+- Zeitlupe: Dauert der Abschwung länger als 0,5 s, weist die App darauf hin, dass das Tempo nicht verlässlich ist.
 - Waggle/Forward-Press direkt vor dem Rückschwung kann den erkannten Startzeitpunkt leicht verschieben
   (in der Sichtprüfung kontrollierbar).
 - Jobs laufen im Server-Prozess: Ein Neustart während einer Analyse bricht sie ab (Status „Fehler“, neu starten).

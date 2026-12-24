@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api")
 PERSPECTIVES = {"face_on", "down_the_line", "other"}
 MODES = {"clip", "range_session"}
 ENGINES = {"auto", "mediapipe", "mock"}
-EXPORT_KINDS = {"coach_video", "session_video", "report_pdf"}
+EXPORT_KINDS = {"coach_video", "session_video", "report_pdf", "positions"}
 
 
 def repo(ctx: RequestContext = Depends(get_context), s: Session = Depends(get_session)) -> TenantRepo:
@@ -323,7 +323,7 @@ def delete_analysis(aid: str, ctx: RequestContext = Depends(get_context), r: Ten
 @router.get("/analyses/{aid}/stills/{name}")
 def get_still(aid: str, name: str, r: TenantRepo = Depends(repo)):
     a = r.get(models.Analysis, aid)
-    if not re.fullmatch(r"s-?\d+_[a-z0-9]+\.jpg", name):
+    if not re.fullmatch(r"(s-?\d+_[a-z0-9]+|pos_P\d{1,2})\.jpg", name):
         raise HTTPException(400, "Ungültiger Dateiname")
     key = svc.akey(a, "stills", name)
     if not get_storage().exists(key):
@@ -381,10 +381,11 @@ def get_export_file(eid: str, download: int = 0, r: TenantRepo = Depends(repo)):
     a = r.get(models.Analysis, e.analysis_id)
     p = r.get(models.Player, a.player_id)
     ext = svc.EXPORT_EXT[e.kind]
-    nice = {"coach_video": "Coach-Video", "session_video": "Session-Video", "report_pdf": "Report"}[e.kind]
+    nice = {"coach_video": "Coach-Video", "session_video": "Session-Video", "report_pdf": "Report",
+            "positions": "Positionen"}[e.kind]
     fname = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{p.name}_{nice}{'_gespiegelt' if e.mirror else ''}") + f".{ext}"
     return FileResponse(get_storage().local_path(e.storage_key),
-                        media_type="application/pdf" if ext == "pdf" else "video/mp4",
+                        media_type={"pdf": "application/pdf", "jpg": "image/jpeg"}.get(ext, "video/mp4"),
                         filename=fname, content_disposition_type="attachment" if download else "inline")
 
 

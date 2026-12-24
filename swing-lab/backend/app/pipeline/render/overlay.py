@@ -14,6 +14,9 @@ WHITE = (245, 245, 245)
 YELLOW = (40, 210, 255)  # BGR
 RED = (70, 70, 235)
 GREEN = (110, 200, 60)
+BACK = (40, 210, 255)     # Schlägerkopf-Bahn Rückschwung (gelb)
+DOWN = (60, 120, 255)     # Schlägerkopf-Bahn ab dem Top (orange)
+PLANE = (235, 225, 160)   # Schaftebene vom Ansprechen
 
 
 @dataclass
@@ -49,40 +52,68 @@ def _polyline(img, pts: np.ndarray, color, thickness, fade: bool = False):
         cv2.line(img, _pt(pts[i - 1]), _pt(pts[i]), c, thickness, cv2.LINE_AA)
 
 
-def club_arc(track: PoseTrack, a: int, b: int, sub: int = 4) -> np.ndarray:
-    """Schlägerkopf-Pfad von Frame a bis b in Pixeln, zwischen den Frames als Bogen interpoliert.
+def club_path(track: PoseTrack, a: int, b: int, sub: int = 6) -> list[np.ndarray]:
+    """Schlägerkopf-Bahn von Frame a bis b: je Frame-Schritt ein kleines Kurvenstück (sub+1, 2) in Pixeln.
 
-    Der Schläger dreht sich um die Hände – eine gerade Linie zwischen zwei Kopfpositionen
-    (Sehne) wirkt bei schnellem Abschwung eckig. Daher Griff linear, Winkel und Länge
-    zwischen den Frames interpoliert (``sub`` Zwischenpunkte je Frame).
+    Catmull-Rom-Spline durch die gemessenen Kopfpositionen – bei schnellem Abschwung liegen sie weit
+    auseinander, gerade Verbindungen sähen eckig aus. Wo der Schläger unbekannt ist, fehlt das Stück.
     """
-    W, H = track.meta.width, track.meta.height
-    c = track.club[a: b + 1].astype(np.float64) * np.array([W, H, W, H])
-    if len(c) < 2:
-        return c[:, 2:4]
-    g, h = c[:, 0:2], c[:, 2:4]
-    v = h - g
-    th = np.arctan2(v[:, 1], v[:, 0])
-    ln = np.linalg.norm(v, axis=1)
-    pts = []
-    for i in range(len(c) - 1):
-        if np.isnan(c[i]).any() or np.isnan(c[i + 1]).any():
-            pts.append(h[i])
+    h = track.club[:, 2:4].astype(np.float64) * np.array([track.meta.width, track.meta.height])
+    ok = np.isfinite(h).all(axis=1)
+    t = np.linspace(0, 1, sub + 1)[:, None]
+    out = []
+    for i in range(a, b):
+        if not (ok[i] and ok[i + 1]):
+            out.append(np.empty((0, 2)))
             continue
-        d = (th[i + 1] - th[i] + np.pi) % (2 * np.pi) - np.pi
-        for k in range(sub):
-            t = k / sub
-            gg = g[i] + (g[i + 1] - g[i]) * t
-            ang = th[i] + d * t
-            L = ln[i] + (ln[i + 1] - ln[i]) * t
-            pts.append(gg + L * np.array([np.cos(ang), np.sin(ang)]))
-    pts.append(h[-1])
-    return np.array(pts)
+        p1, p2 = h[i], h[i + 1]
+        p0 = h[i - 1] if i > 0 and ok[i - 1] else 2 * p1 - p2
+        p3 = h[i + 2] if i + 2 < len(h) and ok[i + 2] else 2 * p2 - p1
+        out.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t ** 2
+                          + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
+    return out
+
+
+def _draw_club_path(img: np.ndarray, track: PoseTrack, start: int, f: int, top: int | None, view: View,
+                    thickness: int) -> None:
+    """Rückschwung gelb, ab dem Top orange; kurz verdeckte, geschätzte Stücke gestrichelt."""
+    dash, run = 5.0 * thickness, 0.0        # Strichlänge in Pixeln, läuft über Frame-Grenzen weiter
+    for k, pts in enumerate(club_path(track, start, f)):
+        if len(pts) == 0:
+            continue
+        i = start + k
+        col = BACK if top is None or i < top else DOWN
+        p = view.map(pts)
+        if track.club_src is None or 4 not in (track.club_src[i], track.club_src[i + 1]):
+            cv2.polylines(img, [np.round(p * 8).astype(np.int32)], False, col, thickness, cv2.LINE_AA, 3)
+            run = 0.0
+            continue
+        n = max(1, int(np.linalg.norm(np.diff(p, axis=0), axis=1).sum() / 2))      # Punkte alle ~2 px
+        u = np.linspace(0, len(p) - 1, n + 1)
+        q = np.stack([np.interp(u, np.arange(len(p)), p[:, d]) for d in (0, 1)], 1)
+        for a, b in zip(q[:-1], q[1:]):
+            if run % (2 * dash) < dash:
+                cv2.line(img, _pt(a), _pt(b), col, thickness, cv2.LINE_AA)
+            run += float(np.linalg.norm(b - a))
+
+
+def _draw_plane(img: np.ndarray, track: PoseTrack, addr: int, view: View, thickness: int) -> None:
+    """Schaftebene beim Ansprechen als feine Linie, nach oben verlängert (Blick Down-the-Line)."""
+    c = track.club[max(0, addr - 3): addr + 2].astype(np.float64)
+    c = c[np.isfinite(c).all(axis=1)]
+    if not len(c):
+        return
+    c = np.median(c, axis=0) * np.array([track.meta.width, track.meta.height] * 2)
+    grip, head = c[:2], c[2:]
+    _dashed(img, view.map(head), view.map(head + (grip - head) * 2.6), PLANE, thickness, dash=14)
 
 
 def draw_overlay(img: np.ndarray, track: PoseTrack, f: int, view: View, accent_bgr=(122, 181, 31),
                  seg_events: dict | None = None, ball: dict | None = None, px_per_cm: float | None = None,
-                 head_tol_cm: float = 6.0, show_labels: bool = True, line_scale: float = 1.0) -> None:
+                 head_tol_cm: tuple[float, float] = (6.0, 12.0), show_labels: bool = True, line_scale: float = 1.0,
+                 plane: bool = False, phase_paths: bool = False) -> None:
+    """``head_tol_cm``: bis dahin ist der Kopfkreis grün bzw. gelb (gleiche Grenzen wie die Ampel).
+    ``phase_paths``: nur die Bahn des laufenden Schwung-Abschnitts zeigen (für Einzelbilder übersichtlicher)."""
     if f < 0 or f >= track.F:
         return
     t = max(1, int(round(2 * line_scale)))
@@ -95,21 +126,27 @@ def draw_overlay(img: np.ndarray, track: PoseTrack, f: int, view: View, accent_b
 
     start = seg_events["address"] if seg_events else max(0, f - int(track.meta.fps * 1.5))
 
-    # Handpfad (Pfadkurve) und Schlägerkopf-Pfad
-    if f > start:
-        _polyline(img, view.map(hands_all[start: f + 1]), accent_bgr, t + 1, fade=True)
+    # Handpfad (Pfadkurve) und Schlägerkopf-Pfad; nach dem Finish kommt nur noch das Absenken → Bahn endet dort
+    last = min(f, max(seg_events["finish"], start)) if seg_events and "finish" in seg_events else f
+    if phase_paths and seg_events:
+        start = max([start] + [seg_events[k] for k in ("top", "impact") if seg_events[k] < f])
+    if last > start:
+        _polyline(img, view.map(hands_all[start: last + 1]), accent_bgr, t + 1, fade=True)
         if track.club is not None:
-            _polyline(img, view.map(club_arc(track, start, f)), YELLOW, max(1, t - 1), fade=True)
+            _draw_club_path(img, track, start, last, seg_events["top"] if seg_events else None, view, t)
 
-    # Kopf-Referenzkreis (Position beim Ansprechen)
-    if seg_events and px_per_cm:
+    if plane and seg_events and track.club is not None and f >= seg_events["address"]:
+        _draw_plane(img, track, seg_events["address"], view, max(1, t - 1))
+
+    # Kopf-Referenzkreis (Position beim Ansprechen) bis zum Treffmoment – danach darf der Kopf mitgehen
+    if seg_events and px_per_cm and f <= seg_events.get("impact", f):
         a = seg_events["address"]
         hp = (track.lm[a, 7, :2] + track.lm[a, 8, :2]) / 2 * np.array([W, H])
         cur = (track.lm[f, 7, :2] + track.lm[f, 8, :2]) / 2 * np.array([W, H])
         if not np.isnan(hp).any():
-            r = head_tol_cm * px_per_cm * view.scale
+            r = head_tol_cm[0] * px_per_cm * view.scale
             moved = np.linalg.norm(cur - hp) / px_per_cm if not np.isnan(cur).any() else 0
-            col = GREEN if moved <= head_tol_cm else RED
+            col = GREEN if moved <= head_tol_cm[0] else YELLOW if moved <= head_tol_cm[1] else RED
             c = _pt(view.map(hp))
             cv2.circle(img, c, int(r), col, t, cv2.LINE_AA)
             cv2.drawMarker(img, c, col, cv2.MARKER_CROSS, int(r * 0.5), max(1, t - 1), cv2.LINE_AA)
@@ -132,8 +169,12 @@ def draw_overlay(img: np.ndarray, track: PoseTrack, f: int, view: View, accent_b
     if track.club is not None and not np.isnan(track.club[f]).any():
         g = view.map(track.club[f, 0:2] * np.array([W, H]))
         hd = view.map(track.club[f, 2:4] * np.array([W, H]))
-        cv2.line(img, _pt(g), _pt(hd), YELLOW, t + 1, cv2.LINE_AA)
-        cv2.circle(img, _pt(hd), t + 3, YELLOW, -1, cv2.LINE_AA)
+        if track.club_src is not None and track.club_src[f] == 4:      # verdeckt → sichtbar als Schätzung
+            _dashed(img, g, hd, YELLOW, t, dash=7)
+            cv2.circle(img, _pt(hd), t + 3, YELLOW, max(1, t - 1), cv2.LINE_AA)
+        else:
+            cv2.line(img, _pt(g), _pt(hd), YELLOW, t + 1, cv2.LINE_AA)
+            cv2.circle(img, _pt(hd), t + 3, YELLOW, -1, cv2.LINE_AA)
     # Gelenkpunkte
     for j in JOINT_DOTS:
         p = _pt(P[j])

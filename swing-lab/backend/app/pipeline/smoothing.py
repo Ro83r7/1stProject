@@ -99,7 +99,7 @@ def rts_smooth(z: np.ndarray, r: np.ndarray, q: np.ndarray, dt: float, max_gap: 
                gate: float = GATE) -> np.ndarray:
     """Kalman-RTS-Glätter, konstantes Beschleunigungsmodell, vektorisiert über Spalten.
 
-    z: (F, N) Messungen (NaN = keine), r: (F, N) Mess-Standardabweichung, q: (N,) Ruck-Spektraldichte.
+    z: (F, N) Messungen (NaN = keine), r: (F, N) Mess-Standardabweichung, q: (N,) oder (F, N) Ruck-Spektraldichte.
     Rückgabe (F, N) geglättete Positionen; NaN außerhalb der Daten und in Lücken > max_gap Frames.
     """
     F_, N = z.shape
@@ -107,7 +107,7 @@ def rts_smooth(z: np.ndarray, r: np.ndarray, q: np.ndarray, dt: float, max_gap: 
     Qb = np.array([[dt ** 5 / 20, dt ** 4 / 8, dt ** 3 / 6],
                    [dt ** 4 / 8, dt ** 3 / 3, dt ** 2 / 2],
                    [dt ** 3 / 6, dt ** 2 / 2, dt]])
-    Q = q[:, None, None] * Qb[None]
+    q = np.broadcast_to(np.asarray(q, float), (F_, N)) if np.ndim(q) < 2 else np.asarray(q, float)
     x = np.zeros((N, 3))
     P = np.zeros((N, 3, 3))
     init = np.zeros(N, bool)
@@ -119,7 +119,7 @@ def rts_smooth(z: np.ndarray, r: np.ndarray, q: np.ndarray, dt: float, max_gap: 
     for t in range(F_):
         if t > 0:
             x = x @ A.T
-            P = A @ P @ A.T + Q
+            P = A @ P @ A.T + q[t][:, None, None] * Qb[None]
         xs_p[t], Ps_p[t] = x, P
         zt = z[t]
         has = np.isfinite(zt)
@@ -176,7 +176,8 @@ def rts_smooth(z: np.ndarray, r: np.ndarray, q: np.ndarray, dt: float, max_gap: 
 
 
 def smooth_pose(lm: np.ndarray, world: np.ndarray, valid: np.ndarray, fps: float, max_gap: int,
-                torso_px: float, W: int, H: int) -> tuple[np.ndarray, np.ndarray, dict]:
+                torso_px: float, W: int, H: int,
+                spread: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
     """Seitentausch-Korrektur + RTS-Glättung für Bild- (normiert) und Weltkoordinaten."""
     lm = lm.copy()
     world = world.copy()
@@ -189,6 +190,8 @@ def smooth_pose(lm: np.ndarray, world: np.ndarray, valid: np.ndarray, fps: float
     # Bildkoordinaten → Rumpflängen; Sichtbarkeit → Messrauschen
     vis = np.clip(np.nan_to_num(lm[..., 3], nan=0.0), 0.05, 1.0)
     r = R_BASE / np.sqrt(vis)                       # (F, 33)
+    if spread is not None:                          # gemessene Streuung mehrerer Durchläufe ersetzt das Raten
+        r = np.sqrt(r ** 2 + np.nan_to_num(spread * H / scale, nan=0.0) ** 2)
     z = np.concatenate([lm[..., 0] * W / scale, lm[..., 1] * H / scale], axis=1)  # (F, 66)
     z[~valid] = np.nan
     z[np.concatenate([bad, bad], axis=1)] = np.nan

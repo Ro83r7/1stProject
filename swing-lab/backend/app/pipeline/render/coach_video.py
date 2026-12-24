@@ -58,7 +58,7 @@ def _flash(img: np.ndarray, alpha: float, label: str, score: float | None, lines
     if alpha > 0.35:
         draw_text_bgr(img, (w // 2, by0 + 95), label.upper(), 84, col, "bold", anchor="mm")
         if score is not None:
-            draw_text_bgr(img, (w // 2, by0 + 185), f"Score {score:.0f}", 46, (240, 240, 240), "bold", anchor="mm")
+            draw_text_bgr(img, (w // 2, by0 + 185), f"Score {int(score + 0.5)}", 46, (240, 240, 240), "bold", anchor="mm")
         maxw = bx1 - bx0 - 40
         out_lines: list[tuple[str, int]] = []
         for ln in lines[:2]:
@@ -81,6 +81,7 @@ def render_video(proxy: Path, out: Path, track: PoseTrack, segs: list[Segment], 
     swings = {s["index"]: s for s in evaluation.get("swings", [])}
     running = {r["index"]: r for r in evaluation.get("session", {}).get("running", [])}
     acc_bgr = hex_to_bgr(accent)
+    dtl = evaluation.get("context", {}).get("perspective") == "down_the_line"
     crop, view, (vw, vh) = _layout(track)
     flash_frames = int(round(FLASH_S * fps))
     pre, post = int(0.6 * fps), int(1.5 * fps)
@@ -116,7 +117,8 @@ def render_video(proxy: Path, out: Path, track: PoseTrack, segs: list[Segment], 
             seg = seg_at(f)
             ev = seg.events if seg else None
             ball = balls.get(str(seg.index)) if seg else None
-            draw_overlay(vid, track, f, view, acc_bgr, ev, ball, calib.px_per_cm, line_scale=1.6)
+            draw_overlay(vid, track, f, view, acc_bgr, ev, ball, calib.px_per_cm, line_scale=1.6,
+                         plane=dtl)
             sw = swings.get(seg.index) if seg else None
 
             if mode == "session" and seg is not None:

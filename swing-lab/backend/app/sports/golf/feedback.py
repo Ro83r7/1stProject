@@ -43,7 +43,7 @@ SIMPLE_NAME = {
 
 BETTER = {
     "head_move": "blieb dein Kopf ruhiger",
-    "tempo_ratio": "war dein Rhythmus näher am 3:1 der Profis",
+    "tempo_ratio": "war dein Rhythmus näher an dem der Profis",
     "hip_turn": "hat deine Hüfte besser gedreht",
     "shoulder_turn": "hast du die Schultern besser aufgedreht",
     "spine_change": "bist du besser in deiner Haltung geblieben",
@@ -61,12 +61,26 @@ COMPARE = {
 }
 
 
-def _tempo_line(v: float | None, fmt) -> str:
+def _slow_downswing(values: dict) -> bool:
+    """Verhältnis zu klein, obwohl der Rückschwung normal lang ist → der Abschwung ist zu langsam.
+    Tour-Spieler: Rückschwung etwa 0,75–0,9 s, Abschwung etwa 0,23–0,25 s (nur bei Echtzeit-Videos sinnvoll)."""
+    b, d = values.get("backswing_s"), values.get("downswing_s")
+    return bool(b and d and 0.7 <= b <= 1.5 and d > 0.27)
+
+
+def _tempo_line(values: dict, fmt) -> str:
+    v = values.get("tempo_ratio")
     if v is None:
         return "Rhythmus: Konnte nicht gemessen werden."
-    q = "Das passt richtig gut!" if 2.7 <= v <= 3.3 else (
-        "Dein Rückschwung ist also etwas schnell." if v < 2.7 else "Dein Rückschwung ist also eher langsam.")
-    return f"Rhythmus: Du schwingst {fmt('tempo_ratio', v)} – die Profis etwa 3:1. {q}"
+    if 2.8 <= v <= 4.3:
+        q = "Das passt richtig gut!"
+    elif v > 4.3:
+        q = "Dein Rückschwung ist also eher langsam."
+    elif _slow_downswing(values):
+        q = "Dein Ausholen ist gut, zum Ball darfst du schneller werden."
+    else:
+        q = "Dein Rückschwung ist also etwas schnell."
+    return f"Rhythmus: Du schwingst {fmt('tempo_ratio', v)} – die Profis etwa 3:1 bis 4:1. {q}"
 
 
 def build(evaluation: dict, metric_defs: dict, fmt) -> dict:
@@ -100,6 +114,8 @@ def build(evaluation: dict, metric_defs: dict, fmt) -> dict:
         d = ratings[m]["direction"]
         fix = {"metric": m, "direction": d, "text": FIX.get((m, d), f"Arbeite an: {metric_defs[m].label}."),
                "rating": ratings[m]["rating"]}
+        if (m, d) == ("tempo_ratio", "low") and _slow_downswing(values):
+            fix["text"] = "Hol so ruhig aus wie jetzt. Werde dann bis zum Ball immer schneller, die Hüfte startet zuerst."
     elif rated:
         m = max(rated, key=closeness)
         fix = {"metric": m, "direction": ratings[m]["direction"], "rating": "green",
@@ -109,7 +125,7 @@ def build(evaluation: dict, metric_defs: dict, fmt) -> dict:
                "text": "Noch keine Messwerte – bitte ein Video mit ganzem Körper aufnehmen."}
 
     # Stil-Vergleich: 2 Zeilen (Rhythmus + größte sonstige Abweichung)
-    line1 = _tempo_line(values.get("tempo_ratio"), fmt)
+    line1 = _tempo_line(values, fmt)
     others = [m for m in rated if m != "tempo_ratio" and m in COMPARE]
     if others:
         m = max(others, key=closeness)

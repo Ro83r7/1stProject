@@ -74,7 +74,8 @@ class PoseTrack:
     detected: np.ndarray    # (F,) bool – Frame wurde tatsächlich analysiert & Pose gefunden
     analyzed: np.ndarray    # (F,) bool – Frame wurde analysiert (mit/ohne Treffer)
     club: np.ndarray = field(default=None)  # (F, 4) gx, gy, hx, hy normiert
-    club_src: np.ndarray = field(default=None)  # (F,) 0=keine, 1=Heuristik, 2=Bilderkennung, 3=Schaft-Tracking (geglättet)
+    club_src: np.ndarray = field(default=None)  # (F,) 0=keine, 1=Heuristik, 2=Bilderkennung, 3=im Bild gesehen (geglättet), 4=kurz verdeckt, aus der Bahn geschätzt, -1=nicht zu sehen (wird nicht aufgefüllt)
+    spread: np.ndarray = field(default=None)    # (F, 33) Streuung der Pose-Durchläufe (Bildhöhen), NaN = unbekannt
 
     # ---------- Konstruktion ----------
     @classmethod
@@ -84,7 +85,8 @@ class PoseTrack:
                    lm=np.full((F, N_LANDMARKS, 4), np.nan, dtype=np.float32),
                    world=np.full((F, N_LANDMARKS, 3), np.nan, dtype=np.float32),
                    detected=np.zeros(F, dtype=bool), analyzed=np.zeros(F, dtype=bool),
-                   club=np.full((F, 4), np.nan, dtype=np.float32), club_src=np.zeros(F, dtype=np.int8))
+                   club=np.full((F, 4), np.nan, dtype=np.float32), club_src=np.zeros(F, dtype=np.int8),
+                   spread=np.full((F, N_LANDMARKS), np.nan, dtype=np.float32))
 
     def filled(self, max_gap_s: float = 0.5, smooth_window: int = 3) -> "PoseTrack":
         """Geglättete, lückengefüllte Kopie (Grundlage für Metriken & Rendering).
@@ -94,6 +96,8 @@ class PoseTrack:
         """
         gap = max(2, int(round(max_gap_s * self.meta.fps)))
         club = interpolate_nan(self.club, gap) if self.club is not None else None
+        if club is not None and self.club_src is not None:
+            club[self.club_src == -1] = np.nan
         if getattr(self, "is_smoothed", False):
             out = PoseTrack(self.meta, self.lm, self.world, self.detected, self.analyzed, club, self.club_src)
             out.is_smoothed = True
@@ -115,7 +119,8 @@ class PoseTrack:
             info = {}
         else:
             lm, world, info = smooth_pose(self.lm, self.world, self.detected, self.meta.fps, gap, torso,
-                                          self.meta.width, self.meta.height)
+                                          self.meta.width, self.meta.height,
+                                          spread=self.spread)
         out = PoseTrack(self.meta, lm.astype(np.float32), world.astype(np.float32), self.detected,
                         self.analyzed, club, self.club_src)
         out.smoothing_info = info
@@ -141,15 +146,19 @@ class PoseTrack:
             club = self.club.copy()
             club[:, 0] = 1.0 - club[:, 0]
             club[:, 2] = 1.0 - club[:, 2]
-        out = PoseTrack(self.meta, lm, world, self.detected, self.analyzed, club, self.club_src)
+        out = PoseTrack(self.meta, lm, world, self.detected, self.analyzed, club, self.club_src,
+                        None if self.spread is None else self.spread[:, MIRROR_PERM])
         out.is_smoothed = getattr(self, "is_smoothed", False)  # Spiegeln braucht keine neue Glättung
         return out
 
     # ---------- Persistenz ----------
+    def spread_or_nan(self) -> np.ndarray:
+        return self.spread if self.spread is not None else np.full(self.lm.shape[:2], np.nan, np.float32)
+
     def to_bytes(self) -> bytes:
         buf = io.BytesIO()
         np.savez_compressed(buf, lm=self.lm, world=self.world, detected=self.detected, analyzed=self.analyzed,
-                            club=self.club, club_src=self.club_src,
+                            club=self.club, club_src=self.club_src, spread=self.spread_or_nan(),
                             smoothed=np.array([bool(getattr(self, "is_smoothed", False))]),
                             meta=np.array([self.meta.fps, self.meta.frame_count, self.meta.width,
                                            self.meta.height]))
@@ -160,7 +169,8 @@ class PoseTrack:
         z = np.load(io.BytesIO(data))
         m = z["meta"]
         meta = VideoMeta(float(m[0]), int(m[1]), int(m[2]), int(m[3]))
-        t = cls(meta, z["lm"], z["world"], z["detected"], z["analyzed"], z["club"], z["club_src"])
+        t = cls(meta, z["lm"], z["world"], z["detected"], z["analyzed"], z["club"], z["club_src"],
+                z["spread"] if "spread" in z.files else None)
         t.is_smoothed = bool(z["smoothed"][0]) if "smoothed" in z.files else False
         return t
 

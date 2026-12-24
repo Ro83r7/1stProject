@@ -9,6 +9,7 @@ const EXPORTS = [
   { kind: 'coach_video', icon: '🎬', title: 'Coach-Video', desc: 'MP4 · 1080×1350 · gleiche Länge wie der Clip · Linien, Pfadkurve, Seitenpanel mit Live-Werten & Checks, Ergebnis-Flash.' },
   { kind: 'session_video', icon: '📈', title: 'Session-Video', desc: 'MP4 · Schwünge nummeriert, Ergebnis + Top-3-Werte je Schwung, laufender Session-Score, Summary-Screen am Ende.' },
   { kind: 'report_pdf', icon: '📄', title: 'Spieler-Report', desc: 'PDF · 1 Seite · Score, Pro-Vergleich, Session-Chart, 3 Standbilder, 2 Stärken, 1 Tipp, 3 Drills.' },
+  { kind: 'positions', icon: '🖼️', title: 'Positions-Poster', desc: 'JPG · P1–P10 deines besten Schwungs auf einen Blick, mit Linien, Schaftebene und Schlägerkopf-Bahn.' },
 ];
 
 export async function renderAnalysis(el, id) {
@@ -97,11 +98,19 @@ export async function renderAnalysis(el, id) {
         <dt>Video</dt><dd>${t.video.width}×${t.video.height} · ${Math.round(t.video.fps)} fps · ${t.video.duration_s} s</dd>
         <dt>Kalibrierung</dt><dd>${c.height_cm} cm = ${c.height_in.toFixed(1).replace('.', ',')} Zoll (${c.height_ft}) → Körper im Bild ≈ ${Math.round(c.body_height_px)} px, 1 cm ≈ ${c.px_per_cm.toFixed(2).replace('.', ',')} px ${raw(c.reliable ? '' : '<span class="badge red">unsicher</span>')}</dd>
         <dt>Methode</dt><dd class="muted" style="font-weight:400">${c.method}</dd>
-        <dt>Schläger</dt><dd>${t.club.method} · Linie im Bild erkannt: ${Math.round(t.club.image_detected_share * 100)} % <span class="badge estimate">Schätzung</span></dd>
+        <dt>Schläger</dt><dd>${raw(clubInfo(t.club))}</dd>
         <dt>Ball</dt><dd>${balls ? `${balls} × in Ansprechposition gefunden` : 'nicht erkannt (optional)'} <span class="badge estimate">Heuristik</span></dd>
         <dt>Rechenzeit</dt><dd>${t.seconds} s</dd>
       </dl>
       <div class="mt">${raw(joints)}</div>`;
+  }
+
+  function clubInfo(c) {
+    const s = c.shaft_tracking || {};
+    if (s.seen_share != null && !s.fallback) {
+      return `ShaftNet (neuronales Netz): im Schwung in ${Math.round(s.seen_share * 100)} % der Bilder gesehen, ${Math.round(s.gap_share * 100)} % kurz verdeckt und geschätzt (gestrichelt) <span class="badge live">gemessen</span>`;
+    }
+    return `${esc(s.method || c.method)} <span class="badge estimate">grobe Schätzung</span>`;
   }
 
   function stillsGrid(t) {
@@ -164,7 +173,7 @@ export async function renderAnalysis(el, id) {
 
   function doneView() {
     const r = a.results; const s = r.session; const fb = r.feedback;
-    const tabs = [['result', 'Ergebnis'], ['numbers', 'Zahlen'], ['pro', 'Pro-Vergleich'], ['stills', 'Kontrollbilder'], ['video', 'Video'], ['export', 'Export']];
+    const tabs = [['result', 'Ergebnis'], ['positions', 'Positionen'], ['numbers', 'Zahlen'], ['pro', 'Pro-Vergleich'], ['stills', 'Kontrollbilder'], ['video', 'Video'], ['export', 'Export']];
     return html`
       ${raw(r.is_mock ? '<div class="warn">⚠️ MOCK-Daten: Diese Werte stammen vom synthetischen Demo-Golfer, nicht aus deinem Video.</div>' : '')}
       <div class="card dark">
@@ -183,6 +192,7 @@ export async function renderAnalysis(el, id) {
 
   function tabBody() {
     switch (tab) {
+      case 'positions': return positionsTab();
       case 'numbers': return numbersTab();
       case 'pro': return proTab();
       case 'stills': return `<div class="card"><h2>Kontrollbilder</h2>${stillsGrid(a.tracking)}</div>${retrackForm()}`;
@@ -207,14 +217,39 @@ export async function renderAnalysis(el, id) {
       <p class="muted"><small>${a.results.disclaimer}</small></p>`;
   }
 
+  const POS_HINT = {
+    P1: 'Rücken gerade, Arme hängen locker.', P2: 'Schläger parallel zum Boden und zur Ziellinie.',
+    P3: 'Der vordere Arm ist waagerecht, der Schläger zeigt nach oben.', P4: 'Der Rücken zeigt zum Ziel, die Vorbeuge bleibt.',
+    P5: 'Der Arm ist wieder waagerecht. Die Hüfte ist schon unterwegs zum Ziel.', P6: 'Schläger waagerecht, die Hände sind vor dem Schlägerkopf.',
+    P7: 'Hüfte offen, Kopf ruhig.', P8: 'Beide Arme sind lang, der Körper dreht weiter.',
+    P9: 'Die Brust zeigt zum Ziel.', P10: 'Du stehst ruhig auf dem vorderen Fuß.',
+  };
+
+  function positionsTab() {
+    const list = a.results.position_stills || [];
+    if (!list.length) return '<div class="card"><p class="muted">Für diese Analyse gibt es noch keine Positions-Bilder. Unter „Kontrollbilder“ neu tracken.</p></div>';
+    const t0 = list[0].t;
+    const missing = Object.keys(POS_HINT).filter((p) => !list.some((x) => x.p === p));
+    const imgs = list.map((x) => `<figure><a href="${api.url(`/analyses/${a.id}/stills/${x.file}`)}" target="_blank" rel="noopener">
+      <img loading="lazy" src="${api.url(`/analyses/${a.id}/stills/${x.file}`)}&v=${a.updated_at}" alt="${esc(x.p)} ${esc(x.label)}"></a>
+      <figcaption><b>${esc(x.p)} · ${esc(x.label)}</b><br><small class="muted">${esc(x.part)} · ${(x.t - t0).toFixed(2).replace('.', ',')} s</small><br><small>${esc(POS_HINT[x.p])}</small>${x.club_hidden ? '<br><small class="muted">Schläger hier verdeckt, darum nicht eingezeichnet.</small>' : ''}</figcaption></figure>`).join('');
+    return html`<div class="card"><div class="card-head"><h2>Dein Schwung in den Positionen P1 bis P10</h2></div>
+      <p class="muted"><small>So sprechen Golflehrer über den Schwung. Unter jedem Bild steht, worauf du achten kannst.
+      Gelb: Weg des Schlägerkopfs beim Ausholen. Orange: Weg nach unten und durch. Fein gestrichelt: Schaftebene vom Ansprechen.</small></p>
+      <div class="stills">${raw(imgs)}</div>
+      ${raw(missing.length ? `<p class="muted mt"><small>Nicht sicher zu sehen und deshalb weggelassen: ${missing.join(', ')}.</small></p>` : '')}</div>`;
+  }
+
   function numbersTab() {
     const r = a.results; const d = defs();
-    const cols = ['tempo_ratio', 'head_move', 'spine_angle', 'spine_change', 'knee_flex', 'hip_turn', 'shoulder_turn', 'backswing_s', 'downswing_s', 'hand_path'].filter((c) => d[c]);
+    const cols = ['tempo_ratio', 'head_move', 'spine_angle', 'spine_change', 'knee_flex', 'hip_turn', 'shoulder_turn', 'backswing_s', 'downswing_s', 'hand_path', 'plane_p5', 'plane_impact', 'hip_shift', 'wrist_lag']
+      .filter((c) => d[c] && r.swings.some((s) => s.values[c] != null));
     const head = cols.map((c) => `<th title="${esc(d[c].label)}">${esc(d[c].short)}</th>`).join('');
     const rows = r.swings.map((s) => {
       const cells = cols.map((c) => {
         const rt = s.ratings[c]?.rating;
-        return `<td class="${rt ? 'c-' + rt : ''}">${esc(fmtMetric(d[c], s.values[c]))}</td>`;
+        const pm = s.plus_minus?.[c];
+        return `<td class="${rt ? 'c-' + rt : ''}">${esc(fmtMetric(d[c], s.values[c]))}${pm != null && s.values[c] != null ? `<br><small class="muted">± ${esc(pmText(d[c], pm))}</small>` : ''}</td>`;
       }).join('');
       const tag = s.is_best ? ' <span class="badge green">Bester</span>' : s.is_worst ? ' <span class="badge red">Schwächster</span>' : '';
       return `<tr class="${s.is_best ? 'best' : s.is_worst ? 'worst' : ''}"><td class="sticky"><b>#${s.index + 1}</b>${tag}</td>
@@ -226,9 +261,13 @@ export async function renderAnalysis(el, id) {
       <div class="summary-line">💡 ${r.feedback.main_difference}</div>
       <div class="card mt">
         <div class="table-wrap"><table><thead><tr><th class="sticky">Schwung</th><th>Ergebnis</th>${raw(head)}</tr></thead><tbody>${raw(rows)}</tbody></table></div>
-        <small class="muted">1 Zeile pro Schwung · Farbe = Ampel gegen Pro-Bereich · grüner Rand = bester, roter Rand = schwächster Schwung.</small>
+        <small class="muted">1 Zeile pro Schwung · Farbe = Ampel gegen Pro-Bereich · grüner Rand = bester, roter Rand = schwächster Schwung.
+        „±“ zeigt, wie stark der Wert schwankt, wenn man dasselbe Video noch einmal misst. Spalten ohne Farbe haben keinen gesicherten Pro-Bereich und zählen nicht zum Score.
+        Drehwinkel aus nur einer Kamera sind Schätzungen.</small>
+        ${raw([...new Set(r.swings.flatMap((s) => s.notes || []))].map((n) => `<p class="muted mt"><small>ℹ️ ${esc(n)}</small></p>`).join(''))}
       </div>${raw(chart)}`;
   }
+  const pmText = (def, v) => { const n = Math.max(v, 0.5 * 10 ** -def.decimals); return `${n.toFixed(n < 1 ? Math.max(1, def.decimals) : def.decimals).replace('.', ',')}${def.unit === ':1' ? '' : def.unit === '°' ? '°' : ' ' + def.unit}`; };
   const s2 = (fl) => (fl && fl.first != null ? `<small>${esc(fl.label)}: Ø ${fl.first} → ${fl.last} (${fl.delta > 0 ? '+' : ''}${fl.delta})</small>` : '');
 
   function proTab() {
@@ -300,7 +339,7 @@ export async function renderAnalysis(el, id) {
         status = `<div class="progress"><div style="width:${p}%"></div></div><small>${esc(last.job?.message || 'Läuft …')} (${p} %)</small>`;
       } else if (last && last.status === 'done') {
         const u = api.url(`/exports/${last.id}/file`);
-        status = (x.kind !== 'report_pdf' ? `<video class="player" controls playsinline preload="metadata" src="${u}"></video>` : '') +
+        status = (x.kind === 'positions' ? `<img src="${u}" alt="Positions-Poster" style="width:100%;border-radius:12px">` : x.kind !== 'report_pdf' ? `<video class="player" controls playsinline preload="metadata" src="${u}"></video>` : '') +
           `<div class="row"><a class="btn btn-sm btn-dark" href="${u}" target="_blank" rel="noopener">Ansehen</a>
            <a class="btn btn-sm btn-ghost" href="${u}&download=1">Download</a></div>`;
       } else if (last && last.status === 'error') {

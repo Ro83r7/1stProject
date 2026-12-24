@@ -20,6 +20,8 @@ from .calibration import LEG_FRACTION, Calibration, calibrate
 from .objects.club_ball import (BALL_RADIUS_CM, CLUB_LEN_FRACTION, detect_ball, fuse_club, heuristic_club,
                                  shaft_candidates, track_club,
                                  refine_club_from_image, takeaway_from_image)
+from .objects.club_track import SRC_HIDDEN, SRC_SEEN, track_club_net
+from .objects.shaft_net import ShaftNet
 from .pose.base import TRACKED_JOINTS, PoseSample, VideoMeta
 from .pose.registry import get_provider
 from .track import PoseTrack
@@ -93,9 +95,11 @@ def _refine_takeaways(proxy: Path, segs: list[Segment], track: PoseTrack, body_p
         if rise is None or track.club is None:
             continue
         a = max(0, take_h - int(0.6 * fps))
-        head = track.club[max(0, a), 2:4].astype(float) * np.array([W, H])
-        if np.isnan(head).any():
+        near = track.club[a: rise + 1, 2:4].astype(float) * np.array([W, H])
+        near = near[np.isfinite(near).all(axis=1)][:max(1, int(0.08 * fps))]     # erste bekannte Lagen = Ruhelage
+        if not len(near):
             continue
+        head = np.median(near, axis=0)
         lo = max(0, rise - int(1.2 * fps))
         found = takeaway_from_image(iter_range(proxy, lo, rise), head, r, lo, rise, fps)
         if found is None or not (take_h - int(0.6 * fps) <= found < rise):
@@ -135,6 +139,63 @@ def _track_shaft(proxy: Path, segs: list[Segment], plugin: SportPlugin, filled: 
     return info
 
 
+def _track_club_net(proxy: Path, segs: list[Segment], plugin: SportPlugin, filled: PoseTrack, track: PoseTrack,
+                    body_px: float, tick: Callable[[float], None]) -> dict:
+    """Schlägerkopf, Griff und Schaft mit dem eigenen Netz in den Schwung-Fenstern verfolgen.
+
+    Bei Erfolg gibt es im ganzen Video nur noch gemessene (3) oder kurz überbrückte (4) Schlägerpositionen;
+    die Arm-Schätzung wird entfernt, weil sie bis zu einem halben Meter danebenliegt.
+    """
+    meta = track.meta
+    # etwas früher beginnen: die Ruhelage des Kopfs vor dem Start wird für Rückschwung-Start und Treffmoment gebraucht
+    lead = int(0.7 * meta.fps)
+    wins = _merge_windows([(a - lead, b) for a, b in plugin.refine_windows(segs, meta.fps)], meta.frame_count)
+    net = ShaftNet()
+    hands = filled.hands_px()
+    cands: dict[int, list] = {}
+    total, done = sum(b - a + 1 for a, b in wins), 0
+    for a, b in wins:
+        for f, fr in iter_range(proxy, a, b + 1):
+            if np.isfinite(hands[f]).all():
+                cands[f] = net.detect(fr, hands[f], body_px)
+            done += 1
+            if done % 30 == 0:
+                tick(done / max(total, 1))
+    club, src, info = track_club_net(cands, hands, body_px, meta.fps, (meta.width, meta.height), wins)
+    if club is not None:
+        track.club[:] = club
+        track.club_src[:] = np.where(src > 0, src, SRC_HIDDEN)
+    info["windows"] = [[int(a), int(b)] for a, b in wins]
+    return info
+
+
+def _refine_impact(segs: list[Segment], track: PoseTrack, body_px: float) -> None:
+    """Treffmoment = der Schlägerkopf ist (von oben kommend) am nächsten an seiner Ansprech-Position.
+
+    Parabel durch die drei kleinsten Abstände → Genauigkeit unter einem Frame. Nur mit gesehenem Schläger.
+    """
+    fps, size = track.meta.fps, np.array([track.meta.width, track.meta.height])
+    head = track.club[:, 2:4] * size
+    seen = (track.club_src == SRC_SEEN) & np.isfinite(head).all(axis=1)
+    for seg in segs:
+        e = seg.events
+        a0 = np.arange(max(0, e["address"] - int(0.15 * fps)), e["takeaway"] + 1)
+        a0 = a0[seen[a0]]
+        r = max(2, int(round(0.1 * fps)))
+        fr = np.arange(max(e["top"] + 2, e["impact"] - r), min(track.F - 1, e["impact"] + r) + 1)
+        fr = fr[seen[fr]]
+        if len(a0) < 2 or len(fr) < 3:
+            continue
+        d = np.linalg.norm(head[fr] - np.median(head[a0], axis=0), axis=1)
+        k = int(np.argmin(d))
+        if not 0 < k < len(fr) - 1 or fr[k + 1] - fr[k - 1] != 2 or d[k] > 0.15 * body_px:
+            continue
+        y0, y1, y2 = d[k - 1] ** 2, d[k] ** 2, d[k + 1] ** 2
+        den = y0 - 2 * y1 + y2
+        seg.fine["impact"] = round(float(fr[k] + (0.5 * (y0 - y2) / den if den > 0 else 0.0)), 2)
+        e["impact"] = int(round(seg.fine["impact"]))
+
+
 def _merge_windows(wins: list[tuple[int, int]], F: int) -> list[tuple[int, int]]:
     out: list[list[int]] = []
     for a, b in sorted((max(0, a), min(F - 1, b)) for a, b in wins):
@@ -153,6 +214,7 @@ def _store(track: PoseTrack, i: int, s: PoseSample | None) -> None:
         track.lm[i] = s.lm
         track.world[i] = s.world
         track.detected[i] = True
+        track.spread[i] = np.nan if s.spread is None else s.spread
 
 
 def run_tracking(proxy: Path, meta: VideoMeta, params: TrackingParams, plugin: SportPlugin,
@@ -226,14 +288,21 @@ def run_tracking(proxy: Path, meta: VideoMeta, params: TrackingParams, plugin: S
     track.club = fuse_club(filled, track.club, track.club_src, club.body_px(), params.handedness,
                            params.perspective)
     filled = track.filled()
-    club_info: dict = {"method": "Arm-Schätzung + Bild-Linien (Kalman)"}
+    club_info: dict = {"method": "Arm-Schätzung + Bild-Linien (Kalman)", "fallback": True}
     if not provider.is_mock and segs and params.club_from_image:
         progress(0.78, "Schläger-Schaft in den Schwüngen verfolgen …")
-        club_info = _track_shaft(proxy, segs, plugin, filled, track, club.body_px(), params)
+        if ShaftNet.available():
+            club_info = _track_club_net(proxy, segs, plugin, filled, track, club.body_px(),
+                                        lambda x: progress(0.76 + 0.04 * x, "Schläger mit ShaftNet verfolgen …"))
+        if club_info["fallback"]:       # Netz fehlt oder sieht zu wenig → ältere Linien-Suche
+            club_info = {**_track_shaft(proxy, segs, plugin, filled, track, club.body_px(), params), "fallback": True}
+            warnings.append("Schläger war im Video schlecht zu erkennen – sein Weg ist nur grob geschätzt.")
         filled = track.filled()
     if not provider.is_mock and segs:
         progress(0.8, "Rückschwung-Start am Schlägerkopf prüfen …")
         _refine_takeaways(proxy, segs, filled, club.body_px())
+        if not club_info["fallback"]:       # braucht die Ruhelage vor dem (jetzt genauen) Start
+            _refine_impact(segs, track, club.body_px())
     progress(0.8, "Kalibrierung, Schläger & Ball …")
     addr_frames = np.array([f for s in segs for f in range(max(0, s.events["address"] - 5),
                                                              s.events["takeaway"] + 1)], dtype=int)

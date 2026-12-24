@@ -10,7 +10,8 @@ from .overlay import View, draw_overlay, label_box
 
 def render_still(frame_bgr: np.ndarray, track: PoseTrack, f: int, seg_events: dict | None, px_per_cm: float,
                  ball: dict | None, accent_bgr, label: str | None = None, target_h: int = 900,
-                 crop: tuple[float, float, float, float] | None = None) -> np.ndarray:
+                 crop: tuple[float, float, float, float] | None = None, plane: bool = False,
+                 phase_paths: bool = False) -> np.ndarray:
     img = frame_bgr
     ox = oy = 0.0
     if crop:
@@ -20,7 +21,7 @@ def render_still(frame_bgr: np.ndarray, track: PoseTrack, f: int, seg_events: di
     s = target_h / img.shape[0]
     img = cv2.resize(img, (int(img.shape[1] * s), target_h), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
     draw_overlay(img, track, f, View(ox=ox, oy=oy, scale=s), accent_bgr, seg_events, ball, px_per_cm,
-                 line_scale=max(1.0, target_h / 700))
+                 line_scale=max(1.0, target_h / 700), plane=plane, phase_paths=phase_paths)
     if label:
         label_box(img, (14, 14), label, size=max(18, target_h // 34))
     return img
@@ -34,8 +35,10 @@ def to_jpeg(img: np.ndarray, quality: int = 88) -> bytes:
 
 
 def person_crop(track: PoseTrack, frames: range | list[int], aspect: float, margin: float = 0.18,
-                include_club: bool = True) -> tuple[float, float, float, float]:
-    """Auto-Framing: Ausschnitt um Spieler (+Schläger) über alle Frames, auf Seitenverhältnis w/h erweitert."""
+                include_club: bool = True, exact: bool = False) -> tuple[float, float, float, float]:
+    """Auto-Framing: Ausschnitt um Spieler (+Schläger) über alle Frames, auf Seitenverhältnis w/h erweitert.
+
+    ``exact``: alle Punkte müssen hinein (für wenige Einzelbilder), sonst werden Ausreißer ignoriert."""
     W, H = track.meta.width, track.meta.height
     idx = np.array(list(frames))
     pts = [track.lm[idx, :, :2].reshape(-1, 2)]
@@ -46,8 +49,9 @@ def person_crop(track: PoseTrack, frames: range | list[int], aspect: float, marg
     if len(p) < 4:
         return 0.0, 0.0, float(W), float(H)
     p = p * np.array([W, H])
-    x0, y0 = np.percentile(p, 1, axis=0)
-    x1, y1 = np.percentile(p, 99, axis=0)
+    lo, hi = (0, 100) if exact else (1, 99)
+    x0, y0 = np.percentile(p, lo, axis=0)
+    x1, y1 = np.percentile(p, hi, axis=0)
     w, h = x1 - x0, y1 - y0
     x0, x1 = x0 - w * margin, x1 + w * margin
     y0, y1 = y0 - h * margin, y1 + h * margin * 0.6

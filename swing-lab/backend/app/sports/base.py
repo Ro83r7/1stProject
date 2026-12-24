@@ -47,6 +47,7 @@ class Segment:
     events: dict[str, int]          # z. B. address, takeaway, top, impact, finish, end
     confidence: float = 1.0
     notes: list[str] = field(default_factory=list)
+    fine: dict[str, float] = field(default_factory=dict)   # Ereignisse mit Bruchteil-Frame-Genauigkeit
 
     @property
     def start(self) -> int:
@@ -62,7 +63,7 @@ class Segment:
     @classmethod
     def from_dict(cls, d: dict) -> "Segment":
         return cls(index=d["index"], events={k: int(v) for k, v in d["events"].items()},
-                   confidence=d.get("confidence", 1.0), notes=d.get("notes", []))
+                   confidence=d.get("confidence", 1.0), notes=d.get("notes", []), fine=d.get("fine", {}))
 
 
 @dataclass

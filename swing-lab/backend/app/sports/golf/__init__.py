@@ -30,7 +30,7 @@ METRICS = [
     MetricDef("shoulder_turn", "Schulterdrehung am Top", "Schultern", "°", 0, True, 1.0,
               "Wie weit sich deine Schultern beim Ausholen drehen.", "any"),
     MetricDef("tempo_ratio", "Rhythmus Rückschwung : Abschwung (Tempo)", "Tempo", ":1", 1, True, 1.2,
-              "Wie viel länger das Ausholen dauert als der Schwung zum Ball. Profis: etwa 3:1.", "any"),
+              "Wie viel länger das Ausholen dauert als der Schwung zum Ball. Profis: etwa 3:1 bis 4:1.", "any"),
     MetricDef("backswing_s", "Dauer Rückschwung", "Rückschwung", "s", 2, False, 0.0,
               "Zeit vom Start bis oben (bei Zeitlupen-Videos nicht aussagekräftig).", "any"),
     MetricDef("downswing_s", "Dauer Abschwung", "Abschwung", "s", 2, False, 0.0,
@@ -38,6 +38,18 @@ METRICS = [
     MetricDef("hand_path", "Handweg im Rückschwung", "Handweg", "cm", 0, False, 0.0,
               "Wie weit deine Hände vom Start bis oben reisen – ein Maß für die Weite des Schwungs "
               "(Schätzung aus 1 Kamera, eher zu klein).", "any"),
+    MetricDef("plane_p5", "Schaft-Ebene im Abschwung (P5) gegenüber dem Ansprechen", "Ebene P5", "°", 0, False, 0.0,
+              "Plus heißt: Der Schläger kommt steiler herunter, als er am Ball stand. Minus heißt flacher.",
+              "down_the_line"),
+    MetricDef("plane_impact", "Schaftwinkel am Ball gegenüber dem Ansprechen", "Schaft am Ball", "°", 0, False, 0.0,
+              "Wie viel steiler der Schläger beim Treffen steht als beim Hinstellen. Ein paar Grad sind normal.",
+              "down_the_line"),
+    MetricDef("hip_shift", "Hüfte zum Ball geschoben (Early Extension)", "Hüfte zum Ball", "cm", 0, False, 0.0,
+              "Wie weit deine Hüfte bis zum Treffen Richtung Ball wandert. Weniger lässt den Armen mehr Platz.",
+              "down_the_line"),
+    MetricDef("wrist_lag", "Handgelenk-Winkel im Abschwung (P5)", "Winkel P5", "°", 0, False, 0.0,
+              "Winkel zwischen Unterarm und Schläger, wenn der Arm waagerecht ist. Kleiner heißt mehr „Lag“.",
+              "face_on"),
 ]
 
 

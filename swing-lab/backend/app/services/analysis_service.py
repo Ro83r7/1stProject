@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 import cv2
+import numpy as np
 from sqlmodel import select
 
 from ..config import settings
@@ -16,6 +17,7 @@ from ..db.database import session_scope
 from ..pipeline import video_io
 from ..pipeline.pose.base import VideoMeta
 from ..pipeline.render.coach_video import render_video
+from ..pipeline.render.poster import positions_poster
 from ..pipeline.render.stills import person_crop, render_still, to_jpeg
 from ..pipeline.render.text import hex_to_bgr
 from ..pipeline.track import PoseTrack, mirror_balls
@@ -145,7 +147,8 @@ def render_review_stills(a, v, t, track: PoseTrack, info: dict) -> list[dict]:
                  else f"Frame {f} (kein Schwung erkannt)")
         crop = person_crop(track, range(sgm.events["address"], sgm.events["end"] + 1), 3 / 4) if sgm else None
         img = render_still(fr, track, f, sgm.events if sgm else None, calib.px_per_cm,
-                           info["balls"].get(str(si)), acc, label, target_h=900, crop=crop)
+                           info["balls"].get(str(si)), acc, label, target_h=900, crop=crop,
+                           plane=v.perspective == "down_the_line")
         key = akey(a, "stills", f"s{si}_{ev}.jpg")
         st.save_bytes(key, to_jpeg(img))
         out.append({"swing": si, "event": ev, "label": label, "frame": f, "file": f"s{si}_{ev}.jpg"})
@@ -179,6 +182,8 @@ def _evaluation_job(jc: JobContext, analysis_id: str) -> None:
                       params_of(a, v).ctx(), refs)
         ev["is_mock"] = info.get("is_mock", False)
         ev["engine_label"] = info.get("engine_label")
+        jc.progress(0.6, "Bilder der P-Positionen …")
+        ev["position_stills"] = _save_position_stills(a, v, t, track, info, ev)
         save_json(akey(a, "results.json"), ev)
         sess = ev["session"]
         _update_analysis(analysis_id, status="done", results_key=akey(a, "results.json"),
@@ -188,8 +193,46 @@ def _evaluation_job(jc: JobContext, analysis_id: str) -> None:
         raise
 
 
+def position_images(a, v, t, track: PoseTrack, info: dict, ev: dict, *, target_h: int,
+                    mirror: bool = False) -> list[tuple[str, dict, np.ndarray]]:
+    """Bilder der P-Positionen des besten Schwungs: [(P-Name, Angaben, Bild)]."""
+    best = ev.get("best_swing") or (ev["swings"][0] if ev.get("swings") else None)
+    pos = (best or {}).get("positions") or {}
+    if not pos:
+        return []
+    sgm = next(x for x in segments_from_info(info) if x.index == best["index"])
+    calib = calibration_from_info(info)
+    frames = video_io.read_frames(get_storage().local_path(v.proxy_key), [x["frame"] for x in pos.values()])
+    balls = info.get("balls", {})
+    if mirror:
+        track, balls = track.mirrored(), mirror_balls(balls)
+    crop = person_crop(track, [x["frame"] for x in pos.values()], 3 / 4, margin=0.06, exact=True)
+    out = []
+    for name, x in pos.items():
+        fr = frames.get(x["frame"])
+        if fr is None:
+            continue
+        fr = cv2.flip(fr, 1) if mirror else fr
+        hidden = track.club is not None and not np.isfinite(track.club[x["frame"]]).all()
+        x = {**x, "club_hidden": bool(hidden)}
+        out.append((name, x, render_still(fr, track, x["frame"], sgm.events, calib.px_per_cm,
+                                          balls.get(str(sgm.index)), hex_to_bgr(t.accent_color), None,
+                                          target_h=target_h, crop=crop, phase_paths=True,
+                                          plane=v.perspective == "down_the_line")))
+    return out
+
+
+def _save_position_stills(a, v, t, track: PoseTrack, info: dict, ev: dict) -> list[dict]:
+    st, out = get_storage(), []
+    for name, x, img in position_images(a, v, t, track, info, ev, target_h=900):
+        st.save_bytes(akey(a, "stills", f"pos_{name}.jpg"), to_jpeg(img))
+        out.append({"p": name, "label": x["label"], "part": x["part"], "t": x["t"], "file": f"pos_{name}.jpg",
+                    "club_hidden": x["club_hidden"]})
+    return out
+
+
 # ---------------- Exporte ----------------
-EXPORT_EXT = {"coach_video": "mp4", "session_video": "mp4", "report_pdf": "pdf"}
+EXPORT_EXT = {"coach_video": "mp4", "session_video": "mp4", "report_pdf": "pdf", "positions": "jpg"}
 
 
 def start_export(export_id: str, tenant_id: str) -> str:
@@ -228,6 +271,12 @@ def _export_job(jc: JobContext, export_id: str) -> None:
                          brand=t.brand_name, accent=t.accent_color, player=p.name, is_mock=info.get("is_mock", False),
                          balls=info.get("balls", {}), progress=lambda val, msg: jc.progress(val, msg),
                          mirror=mirror)
+        elif kind == "positions":
+            jc.progress(0.3, "Positions-Poster …")
+            tiles = position_images(a, v, t, track, info, ev, target_h=720, mirror=mirror)
+            if not tiles:
+                raise RuntimeError("Für diesen Schwung konnten keine P-Positionen bestimmt werden.")
+            st.save_bytes(key, to_jpeg(positions_poster(tiles, t.brand_name, t.accent_color, p.name), 90))
         else:
             jc.progress(0.2, "Standbilder für den Report …")
             stills = report_stills(a, v, t, track, info, ev, mirror=mirror)
@@ -266,7 +315,8 @@ def report_stills(a, v, t, track: PoseTrack, info: dict, ev: dict, mirror: bool 
         if fr is None:
             continue
         img = render_still(fr, track, sgm.events[e], sgm.events, calib.px_per_cm, balls.get(str(sgm.index)),
-                           hex_to_bgr(t.accent_color), None, target_h=720, crop=crop)
+                           hex_to_bgr(t.accent_color), None, target_h=720, crop=crop, phase_paths=True,
+                           plane=v.perspective == "down_the_line")
         out.append((plugin.event_labels.get(e, e), to_jpeg(img, 85)))
     return out
 
