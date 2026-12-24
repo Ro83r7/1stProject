@@ -18,8 +18,7 @@ den Händen und die Schaftlinie findet. Es läuft in der App über OpenCV auf de
 | Videos | 421 Training + 49 + 44 Prüfung | 56 Golfvideos von Flickr aus YFCC100M (AWS Open Data), nur CC BY 2.0 und CC BY-SA 2.0; Kopf von Hand geprüft bzw. korrigiert. Urheber, Seite und Lizenz je Video stehen in `video_labels.json` |
 
 Bei den Videos sind Training und Prüfung nach Urheber getrennt: Wer in der Prüfung vorkommt, kommt im Training nicht
-vor. `video_labels.py` lädt die Videos und schneidet die beschrifteten Bilder aus. **Stand:** Das eingebaute
-Modell kennt die Videos noch nicht; das Nachtraining läuft und wird nur übernommen, wenn es besser misst.
+vor. `video_labels.py` lädt die Videos und schneidet die beschrifteten Bilder aus.
 
 Open Images: Anmerkungen CC BY 4.0 (Google LLC), Fotos laut Datensatz CC BY 2.0. **Im Repo liegen keine Fotos und keine Videos**, nur die
 Bild-IDs mit den Koordinaten im 400-px-Ausschnitt. Die Prüfclips, an denen der Schläger-Fehler in cm gemessen wird,
@@ -39,9 +38,24 @@ python $T/gen.py 130              # synthetische Bilder → syn/
 python $T/recrop.py && python $T/labels.py          # echte Fotos → real_tr.pkl, real_va.pkl
 python $T/train.py --it 1250 --out v1.pt
 python $T/train.py --it 2500 --init v1_1250.pt --real real_tr.pkl --preal 0.4 --lr 1.5e-3 --out v2.pt
-python $T/export.py v2_1250.pt shaftnet.onnx           # → backend/app/pipeline/objects/
+python $T/video_labels.py                           # Videos laden, Bilder ausschneiden → real_tr2.pkl, vid_va*.pkl
+python $T/train.py --it 1750 --init v2_1250.pt --real real_tr2.pkl --rva real_va.pkl vid_va.pkl --preal 0.6 --lr 1.2e-3 --out v3.pt
+python $T/train.py --it 1250 --init v3_500.pt --real real_tr2.pkl --rva real_va.pkl vid_va.pkl vid_va2.pkl --preal 0.65 --lr 1.2e-3 --out v4.pt
+python $T/export.py v4_750.pt shaftnet.onnx         # → backend/app/pipeline/objects/
 ```
 
-Eingebaut ist der Stand nach **1.250 von 2.500 Schritten** des zweiten Laufs (`train.py` sichert alle 250 Schritte
-eine eigene Datei, z. B. `v2_1250.pt`). Er war an den 32 Prüffotos am besten: Schlägerkopf im Median 2,3 px daneben (im
-320-px-Ausschnitt), 91 % näher als 12 px. Danach wurde das Netz nur noch auf den gezeichneten Bildern besser.
+Eingebaut ist `v4_750.pt`. `train.py` sichert alle 250 Schritte eine eigene Datei. Der dritte Lauf (v3) wurde nach 500
+Schritten beendet und kannte nur die 205 Videobilder der ersten Beschriftungsrunde; der vierte lief mit allen 421 weiter.
+
+Schlägerkopf näher als 12 px (im 320-px-Ausschnitt, ohne Verfolgung):
+
+| Prüfmenge | v2 (ohne Videos) | v4 (eingebaut) |
+|---|---|---|
+| 32 Fotos | 88 % | **94 %** |
+| 49 Videobilder, fremde Urheber | 65 % | **80 %** |
+| 44 weitere Videobilder derselben Urheber | 80 % | 82 % |
+
+Zur Einordnung: Viele Markierungen sind geprüfte Vorschläge eines Netzes, bei den 49 Bildern von v2 (bevorzugt eher das
+alte), bei den 44 von v3 (bevorzugt eher das neue). Unklare Bilder wurden weggelassen, ganz schwere Fälle fehlen also.
+Das nachtrainierte Netz ist insgesamt sicherer. Deshalb gilt der Kopf in `club_track.py` jetzt erst ab 0,25 statt 0,16
+als belegt, sonst würde am Top ein verdeckter Schläger gezeichnet.

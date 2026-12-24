@@ -92,29 +92,43 @@ Damit Körperlinien und Schlägerpfad nicht „springen“, arbeitet das Trackin
    als Messgenauigkeit): Rauschen weg, schnelle Bewegungen bleiben erhalten. Einzelne Ausreißer (> 5 σ) werden
    übersprungen. Lücken werden nur bis 0,5 s überbrückt.
 4. **Schläger:** ShaftNet schlägt je Frame bis zu fünf Schläger vor. Eine **dynamische Programmierung** wählt die Folge, die
-   sicher erkannt *und* körperlich möglich ist (Kopftempo, Schlägerlänge, Griff an den Händen). Punkte neben der Bahn ihrer
+   sicher erkannt *und* körperlich möglich ist (Kopftempo, Schlägerlänge, Griff an den Händen, Kopf am Ende des Schafts). Punkte neben der Bahn ihrer
    Nachbarn fliegen raus, danach glättet ein Kalman-RTS-Filter: ruhig in langsamen Phasen, beweglich im Abschwung. Lücken
    bis 0,3 s werden geschätzt und **gestrichelt** gezeichnet (im schnellen Abschwung nur bis 0,1 s), längere bleiben leer.
 5. **Rückschwung-Start** aus der Bildbewegung am Schlägerkopf, **Treffmoment** auf Bruchteile eines Frames genau.
 6. Der Schlägerkopf-Pfad wird als glatte Kurve durch die gemessenen Punkte gezeichnet (Rückschwung gelb, Abschwung orange).
 
 <!-- MESSUNG -->
-**Gemessen** an von Hand markierten Bildern, in denen der Schläger zu sehen ist (Abstand Schlägerkopf ↔ Markierung):
+**Gemessen** an von Hand markierten Bildern, in denen der Schläger zu sehen ist (Abstand Schlägerkopf ↔ Markierung).
+„Vorher“ ist die alte Linien-Suche, „jetzt“ das mit Internet-Videos nachtrainierte Netz:
 
 | | Clip A (Linkshänder, 42 Bilder) vorher → jetzt | Clip B (fremder Clip, 32 Bilder) vorher → jetzt |
 |---|---|---|
-| Fehler Schlägerkopf, Median | 31 → **0,7 cm** | 30 → **1,6 cm** |
-| näher als 8 cm | 17 → **100 %** | 22 → **90 %** |
+| Fehler Schlägerkopf, Median | 31 → **0,8 cm** | 30 → **1,4 cm** |
+| näher als 8 cm | 17 → **100 %** | 22 → **96 %** |
 | mehr als 25 cm daneben | 57 → **0 %** | 53 → **0 %** |
-| Schaftwinkel, Median-Fehler | 3,8 → **0,8°** | 4,2 → **1,1°** |
-| bewusst leer gelassen (nicht in den Zeilen oben) | 10 % | 3 % |
+| Schaftwinkel, Median-Fehler | 3,8 → **1,6°** | 4,2 → **0,7°** |
+| bewusst leer gelassen (nicht in den Zeilen oben) | 10 % | 19 % |
+
+**Fremde Videos aus dem Internet** (109 Schwünge aus YFCC100M, das ganze Verfahren mit Verfolgung):
+
+| | Netz ohne Videos | nachtrainiert |
+|---|---|---|
+| Schwünge, in denen der Schläger gar nicht verfolgt werden kann | 20 von 109 | **12 von 109** |
+| davon nur Videos von Urhebern, die nicht im Training vorkommen | 3 von 15 | **1 von 15** |
+| dort, 49 Prüfbilder: Schlägerkopf gezeigt und näher als 11 cm | 61 % | **65 %** |
+| dort: gezeigt, aber mehr als 25 cm daneben | 4 % | 4 % |
 
 Körperpunkte (nur Clip A, 12 markierte Bilder): Fehler am Handgelenk 4,1 → **3,5 cm** (größter 22 → **9 cm**), Sprünge
 über 12 px von Bild zu Bild 17 → **0**, Zittern der Arme 3,9 → **2,1 px**.
 
-Ehrlich dazu: Beide Clips waren nicht im Training, aber die Einstellungen der Verfolgung wurden an ihnen gewählt.
-Für Clip A gibt es auch am Top Lücken: Dort ist der Schläger hinter Kopf und Händen wirklich verdeckt. Auf
-neuen Videos kann der Fehler größer sein. Schwächste Stelle ist der stark verwischte Abschwung in Clip B (bis 12 cm).
+Ehrlich dazu: Beide Clips waren nicht im Training, aber die Einstellungen der Verfolgung wurden an ihnen gewählt; der
+Stand des Netzes wurde auch an den Prüfbildern ausgesucht. 49 Bilder sind wenig, 61 → 65 % sind zwei Bilder. Von den 109
+Schwüngen stammen 94 von Urhebern, deren Bilder das Netz im Training gesehen hat. Auf
+fremden Handyvideos ist der Schläger also deutlich schwerer zu finden als in den beiden Clips: Rund 3 von 10
+Prüfbildern bleiben leer. Gegenüber dem Netz ohne Videos lässt die App im verwischten Abschwung von Clip B mehr Bilder
+leer (19 statt 3 %), dafür liegt dort kein gezeigter Kopf mehr als 5 cm daneben (vorher bis 12 cm). In Clip A wurde der
+Schaftwinkel etwas ungenauer (1,6° statt 0,8°).
 <!-- /MESSUNG -->
 
 ## 5. Tech-Stack

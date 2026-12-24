@@ -67,6 +67,25 @@ def test_club_guess_without_clear_head_is_not_called_seen():
     assert src[60] == SRC_SEEN
 
 
+def test_club_head_sits_at_end_of_shaft(monkeypatch):
+    """Verwischter Schläger: Der „Kopf“ rutscht den Schaft hinunter, dahinter geht der Schaft klar weiter."""
+    from app.pipeline.objects import club_track
+    grip, head = _swing()
+
+    def worst():
+        c = _cands(grip, head)
+        for f in range(60, 72):
+            end = c[f][0]
+            c[f] = [ClubCandidate(end.grip, end.grip + (end.head - end.grip) * (1 - (f - 59) * .05), .5, .7, .8),
+                    ClubCandidate(end.grip, end.head, .3, .7, .7)]
+        club, _, _ = track_club_net(c, grip, BODY, FPS, (W, H), [(0, 119)])
+        return np.nanmax(_err(club, head)[60:72])
+
+    assert worst() < 0.05
+    monkeypatch.setattr(club_track, "MID_SHAFT_COST", 0.0)       # Gegenprobe: ohne die Regel ginge es schief
+    assert worst() > 0.10
+
+
 def test_club_fast_gap_is_not_guessed():
     grip, head = _swing(60)                                        # doppelt so schnell
     c = _cands(grip, head)

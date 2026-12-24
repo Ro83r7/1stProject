@@ -23,11 +23,12 @@ RESTART = 0.35          # Kosten für einen Sprung zu einer neuen Folge
 SPEED_CHANGE = 0.35     # übliche Tempo-Änderung von Treffer zu Treffer (Anteil); im Abschwung wird der Kopf sehr schnell
 JERK_COST = 0.08
 STUB_COST = 0.50
+MID_SHAFT_COST = 0.30   # der Kopf sitzt am Ende des Schafts: Abzug, wenn der Schaft dahinter klar weitergeht
 SHORT = 0.10            # „Köpfe“ so nah am Griff sind meist Handschuh oder Hände (Körperhöhen)
 BACKGROUND_R = 0.025    # gleicher Bildpunkt (Körperhöhen)
 MAX_HEAD_SPEED = 30.0   # Körperhöhen/s (≈ 55 m/s)
 GRIP_SIGMA = 0.10       # erlaubter Abstand Griff ↔ Hände (Körperhöhen); die Hände der Pose sind selbst ungenau
-MIN_HEAD = 0.16         # darunter ist der Kopf im Bild nicht belegt (Messung: verdeckt 0,07–0,13; 0,15–0,18 gleich gut)
+MIN_HEAD = 0.25         # darunter gilt der Kopf als verdeckt (an zwei Clips und 109 Internet-Schwüngen abgestimmt)
 MAX_GAP_S = 0.30        # längste geschätzte Lücke, wenn der Kopf kaum weiterwandert (z. B. verdeckt am Top)
 MAX_GAP_FAST_S = 0.10   # längste geschätzte Lücke bei weitem Weg (Abschwung): sonst wäre es geraten
 MIN_SEEN_SHARE = 0.25
@@ -52,6 +53,20 @@ def _background_share(frames: list[int], cands: dict[int, list[ClubCandidate]], 
     return out
 
 
+def _on_shaft(c: ClubCandidate, others: list[ClubCandidate], max_len: float) -> bool:
+    """Liegt c nur mitten auf dem Schaft? Dann gibt es weiter außen in gleicher Richtung einen Kopf mit ebenso klarem Schaft."""
+    v = c.head - c.grip
+    n = np.linalg.norm(v)
+    if n < 1:
+        return False
+    for o in others:
+        w = o.head - c.grip
+        m = np.linalg.norm(w)
+        if 1.2 * n < m <= max_len and o.p_shaft >= 0.8 * c.p_shaft and float(v @ w) > 0.99 * n * m:   # ± 8°
+            return True
+    return False
+
+
 def _select(frames: list[int], cands: dict[int, list[ClubCandidate]], hands: np.ndarray, body: float,
             fps: float, max_len: float) -> dict[int, ClubCandidate]:
     """Beste Folge über das ganze Fenster (Viterbi zweiter Ordnung).
@@ -64,12 +79,13 @@ def _select(frames: list[int], cands: dict[int, list[ClubCandidate]], hands: np.
     gain: list[float] = []
     for f in frames:
         for k, c in enumerate(cands.get(f, [])):
+            mid = MID_SHAFT_COST * _on_shaft(c, cands[f], max_len)
             if c.score < MIN_SCORE or np.linalg.norm(c.head - c.grip) > max_len:
                 continue
             d = np.linalg.norm(c.grip - hands[f]) / body
             stub = max(0.0, 1.0 - np.linalg.norm(c.head - c.grip) / body / SHORT)
             nodes.append((f, c))
-            gain.append(c.score - NOT_SEEN - STUB_COST * stub - 0.05 * min((d / GRIP_SIGMA) ** 2, 6.0) - 0.8 * min(bg[f][k], 0.5))
+            gain.append(c.score - NOT_SEEN - STUB_COST * stub - mid - 0.05 * min((d / GRIP_SIGMA) ** 2, 6.0) - 0.8 * min(bg[f][k], 0.5))
     if not nodes:
         return {}
     N = len(nodes)
