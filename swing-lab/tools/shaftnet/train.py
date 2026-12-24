@@ -1,6 +1,6 @@
 import torch,cv2,numpy as np,pickle,glob,sys,time,copy,math,json,os
 from model import *; from synth import *
-import argparse; a=argparse.ArgumentParser(); a.add_argument('--it',type=int,default=2500); a.add_argument('--out'); a.add_argument('--init'); a.add_argument('--real'); a.add_argument('--preal',type=float,default=0.); a.add_argument('--lr',type=float,default=2e-3); a=a.parse_args()
+import argparse; a=argparse.ArgumentParser(); a.add_argument('--it',type=int,default=2500); a.add_argument('--out'); a.add_argument('--init'); a.add_argument('--real'); a.add_argument('--preal',type=float,default=0.); a.add_argument('--lr',type=float,default=2e-3); a.add_argument('--rva',nargs='*',default=['real_va.pkl']); a=a.parse_args()
 BS=16
 class DSet(torch.utils.data.IterableDataset):
     def __init__(s,files,real): s.f=files; s.real=real
@@ -37,10 +37,12 @@ if __name__=='__main__':
     r=np.random.default_rng(0); V=[]
     for b,l in pickle.load(open(val[0],'rb'))[:192]:
         x,L=augment(r,cv2.imdecode(np.frombuffer(b,np.uint8),1),l); T,W=targets(L); V.append((x[...,::-1].transpose(2,0,1).copy(),T,W))
-    RV=[]
+    RVS={}
     if a.real:
-        for b,l in pickle.load(open('real_va.pkl','rb')):
-            im=cv2.imdecode(np.frombuffer(b,np.uint8),1); k=IN/CR; RV.append((cv2.resize(im,(IN,IN),interpolation=cv2.INTER_AREA)[...,::-1].transpose(2,0,1).copy(),l['head'][0]*k/ST-.5,l['grip'][0]*k/ST-.5,l['grip'][1]))
+        for f in a.rva:
+            RV=RVS[os.path.basename(f)]=[]
+            for b,l in pickle.load(open(f,'rb')):
+                im=cv2.imdecode(np.frombuffer(b,np.uint8),1); k=IN/CR; RV.append((cv2.resize(im,(IN,IN),interpolation=cv2.INTER_AREA)[...,::-1].transpose(2,0,1).copy(),l['head'][0]*k/ST-.5,l['grip'][0]*k/ST-.5,l['grip'][1]))
     nrm=lambda x:(x.float()/127.5-1).to(memory_format=torch.channels_last)
     t0=time.time(); run=0
     for i in range(a.it):
@@ -55,8 +57,8 @@ if __name__=='__main__':
                 for j in range(0,192,32):
                     xb=torch.tensor(np.stack([v[0] for v in V[j:j+32]])); Tb=torch.tensor(np.stack([v[1] for v in V[j:j+32]])); v,c=peaks(ema(nrm(xb))); m=Tb.flatten(2).max(2); tc=torch.stack([m[1]%OUT,m[1]//OUT],-1).float(); has=m[0]>.8
                     d_=(c-tc).norm(dim=-1); ok+=((d_[:,0]<3)&has[:,0]).sum().item(); n+=has[:,0].sum().item(); g+=((d_[:,1]<3)&has[:,1]).sum().item()
-            print(f'{i+1} loss {run:.3f} Kopf<12px {ok/n:.2f} Griff {g/n:.2f} {time.time()-t0:.0f}s',flush=True); torch.save(ema.state_dict(),a.out)
-            if RV:
+            print(f'{i+1} loss {run:.3f} Kopf<12px {ok/n:.2f} Griff {g/n:.2f} {time.time()-t0:.0f}s',flush=True); torch.save(ema.state_dict(),a.out.replace('.pt',f'_{i+1}.pt'))
+            for nm,RV in RVS.items():
                 with torch.no_grad(): _,c=peaks(ema(nrm(torch.tensor(np.stack([v[0] for v in RV])))))
                 c=c.numpy(); dh=np.array([np.hypot(*(c[q,0]-RV[q][1])) for q in range(len(RV))])*ST; dg=np.array([np.hypot(*(c[q,1]-RV[q][2])) for q in range(len(RV)) if RV[q][3]==1])*ST
-                print(f'   ECHT Kopf median {np.median(dh):.1f}px <12px {(dh<12).mean():.2f} | Griff median {np.median(dg):.1f} <12px {(dg<12).mean():.2f}',flush=True)
+                print(f'   ECHT {nm} Kopf median {np.median(dh):.1f}px <12px {(dh<12).mean():.2f} | Griff median {np.median(dg):.1f} <12px {(dg<12).mean():.2f}',flush=True)
