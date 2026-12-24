@@ -103,17 +103,18 @@ Damit Körperlinien und Schlägerpfad nicht „springen“, arbeitet das Trackin
 
 | | Clip A (Linkshänder, 42 Bilder) vorher → jetzt | Clip B (fremder Clip, 32 Bilder) vorher → jetzt |
 |---|---|---|
-| Fehler Schlägerkopf, Median | 31 → **0,7 cm** | 30 → **1,2 cm** |
-| näher als 8 cm | 17 → **100 %** | 22 → **93 %** |
-| mehr als 25 cm daneben | 57 → **0 %** | 53 → **3 %** |
-| Schaftwinkel, Median-Fehler | 3,8 → **1,3°** | 4,2 → **1,0°** |
-| bewusst leer gelassen (nicht in den Zeilen oben) | 7 % | 9 % |
+| Fehler Schlägerkopf, Median | 31 → **0,7 cm** | 30 → **1,6 cm** |
+| näher als 8 cm | 17 → **100 %** | 22 → **90 %** |
+| mehr als 25 cm daneben | 57 → **0 %** | 53 → **0 %** |
+| Schaftwinkel, Median-Fehler | 3,8 → **0,8°** | 4,2 → **1,1°** |
+| bewusst leer gelassen (nicht in den Zeilen oben) | 10 % | 3 % |
 
 Körperpunkte (nur Clip A, 12 markierte Bilder): Fehler am Handgelenk 4,1 → **3,5 cm** (größter 22 → **9 cm**), Sprünge
 über 12 px von Bild zu Bild 17 → **0**, Zittern der Arme 3,9 → **2,1 px**.
 
-Ehrlich dazu: Beide Clips waren nicht im Training, aber die Einstellungen der Verfolgung wurden an ihnen gewählt. Auf
-neuen Videos kann der Fehler größer sein. Schwächste Stelle ist der stark verwischte Abschwung in Clip B (bis 26 cm).
+Ehrlich dazu: Beide Clips waren nicht im Training, aber die Einstellungen der Verfolgung wurden an ihnen gewählt.
+Für Clip A gibt es auch am Top Lücken: Dort ist der Schläger hinter Kopf und Händen wirklich verdeckt. Auf
+neuen Videos kann der Fehler größer sein. Schwächste Stelle ist der stark verwischte Abschwung in Clip B (bis 12 cm).
 <!-- /MESSUNG -->
 
 ## 5. Tech-Stack

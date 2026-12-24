@@ -36,3 +36,7 @@ python $T/train.py --it 1250 --out v1.pt
 python $T/train.py --it 2500 --init v1.pt --real real_tr.pkl --preal 0.4 --lr 1.5e-3 --out v2.pt
 python $T/export.py v2.pt shaftnet.onnx             # → backend/app/pipeline/objects/
 ```
+
+Eingebaut ist der Stand nach **1.250 von 2.500 Schritten** des zweiten Laufs (`train.py` überschreibt `v2.pt` bei jeder
+Zwischenprüfung, also Kopien sichern). Er war an den 32 Prüffotos am besten: Schlägerkopf im Median 2,3 px daneben (im
+320-px-Ausschnitt), 91 % näher als 12 px. Danach wurde das Netz nur noch auf den gezeichneten Bildern besser.
