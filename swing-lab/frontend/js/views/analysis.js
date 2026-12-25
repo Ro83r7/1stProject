@@ -232,7 +232,7 @@ export async function renderAnalysis(el, id) {
     const missing = Object.keys(POS_HINT).filter((p) => !list.some((x) => x.p === p));
     const imgs = list.map((x) => `<figure><a href="${api.url(`/analyses/${a.id}/stills/${x.file}`)}" target="_blank" rel="noopener">
       <img loading="lazy" src="${api.url(`/analyses/${a.id}/stills/${x.file}`)}&v=${a.updated_at}" alt="${esc(x.p)} ${esc(x.label)}"></a>
-      <figcaption><b>${esc(x.p)} · ${esc(x.label)}</b><br><small class="muted">${esc(x.part)} · ${(x.t - t0).toFixed(2).replace('.', ',')} s</small><br><small>${esc(POS_HINT[x.p])}</small>${x.club_hidden ? '<br><small class="muted">Schläger hier verdeckt, darum nicht eingezeichnet.</small>' : ''}</figcaption></figure>`).join('');
+      <figcaption><b>${esc(x.p)} · ${esc(x.label)}</b><br><small class="muted">${esc(x.part)} · ${(x.t - t0).toFixed(2).replace('.', ',')} s</small><br><small>${esc(POS_HINT[x.p])}</small>${x.club_hidden ? '<br><small class="muted">Schläger hier verdeckt oder nicht sicher erkannt, darum nicht eingezeichnet.</small>' : ''}</figcaption></figure>`).join('');
     return html`<div class="card"><div class="card-head"><h2>Dein Schwung in den Positionen P1 bis P10</h2></div>
       <p class="muted"><small>So sprechen Golflehrer über den Schwung. Unter jedem Bild steht, worauf du achten kannst.
       Gelb: Weg des Schlägerkopfs beim Ausholen. Orange: Weg nach unten und durch. Fein gestrichelt: Schaftebene vom Ansprechen.</small></p>

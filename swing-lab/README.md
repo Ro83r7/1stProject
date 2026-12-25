@@ -61,7 +61,8 @@ Auch in der App unter **Einstellungen → Funktionsstatus** sichtbar; MOCK-Ergeb
 | Schwungerkennung, Phasen, Feinanalyse, Session-Nummerierung | ✅ echt | ML-Phasenerkennung (z. B. GolfDB-SwingNet) |
 | Kalibrierung über Körpergröße | ✅ echt (Beinlänge ÷ 0,491, Anthropometrie nach Winter) | Referenzobjekt / Mehrkamera |
 | Spine Angle, Knee Bend, Kopfbewegung, Tempo-Ratio | ✅ echt (2D bzw. MediaPipe-3D je Perspektive, Methode wird angezeigt) | Mehrkamera-Fusion |
-| Hüft-/Schulterdrehung | 🟡 **Schätzung** aus 1 Kamera (Winkel aus scheinbarer Linienbreite) | Face-On + DTL synchron fusionieren |
+| Kamerabewegung (Handy in der Hand) | ✅ echt: wird je Schwung am Hintergrund gemessen und aus Kopf-, Hüft- und Handweg, Schläger-Bahn und Ringen herausgerechnet (`pipeline/camera.py`); Hinweis in der App ab 5 cm | – |
+| Hüft-/Schulterdrehung | 🟡 **Schätzung** aus 1 Kamera (Winkel aus scheinbarer Linienbreite), deshalb erst Haupttipp, wenn alle gemessenen Werte grün sind | Face-On + DTL synchron fusionieren |
 | Schläger-Tracking | ✅ **eigenes neuronales Netz** (ShaftNet, 1,8 MB, läuft lokal) + zeitliche Verfolgung. Kurz verdeckte Stellen werden geschätzt und gestrichelt gezeichnet, längere bleiben leer. Sieht das Netz zu wenig, greift die alte Linien-Suche mit Hinweis in der App | mehr echte Trainingsbilder, 240 fps |
 | P-Positionen P1–P10, Schaftebene (Down-the-Line), Handgelenk-Winkel (Face-On), Hüfte zum Ball | ✅ gemessen im Bild (2D), **ohne Ampel**, weil verlässliche Vergleichswerte für eine Kamera fehlen | Mehrkamera |
 | Messgenauigkeit „±“ | 🟡 **Wiederholbarkeit**: 16 Rechnungen mit leicht verrauschten Punkten. Zeigt, wie stark ein Wert wackelt, nicht den Fehler gegenüber einem 3D-Labor | Vergleich mit 3D-System |
@@ -209,17 +210,20 @@ Die Tests prüfen u. a., dass Schwünge des synthetischen Golfers (bekannte Soll
 Schulterdrehung) in Face-On und Down-the-Line korrekt gefunden und gemessen werden, dass ein gespiegelter
 Linkshänder-Schwung dieselben Werte liefert wie der Rechtshänder-Schwung, dass das Pro-Matching passt, dass Mandanten
 getrennt sind und dass der komplette Workflow inkl. aller vier Exporte funktioniert. `test_smoothing.py` prüft
-Kalman-Glätter (Rauschen, Ausreißer, Lücken), Knochenlängen-Check, Seitentausch und die Schaft-Auswahl; `test_club.py` Schläger-Verfolgung
+Kalman-Glätter (Rauschen, Ausreißer, Lücken), Knochenlängen-Check, Seitentausch und die Schaft-Auswahl; `test_camera.py`
+den Ausgleich von Kameraschwenks an einem künstlichen Video; `test_club.py` Schläger-Verfolgung
 (Fehltreffer, kurze/lange Verdeckung), Pose-Ensemble und P-Positionen an Bewegungen mit bekannten Sollwerten.
 
 ## 8. Bekannte Grenzen (MVP)
 
 - Alle Messwerte sind **Schätzungen aus einem 2D-Video**; Drehwinkel aus nur einer Kamera sind am ungenauesten.
 - Bei 30 fps entspricht 1 Frame ≈ 5 % des Abschwungs → Tempo-Ratio ±0,2. Höhere Bildrate hilft.
+- Kamerabewegung: Ausgeglichen werden Schwenken, Drehen und Zoomen. Geht die filmende Person einen Schritt, verschieben sich
+  Vorder- und Hintergrund verschieden stark, dann bleibt ein Fehler. Ein Stativ ist immer genauer.
 - „Top“ = Ende der kurzen Pause der Hände oben (Übergang). Die Plateau-Mitte hatte bei Spielern mit Pause am Top
   das Tempo zu niedrig gemessen (Testclip: 2,0 statt 2,9).
 - Schläger: Bei starker Bewegungsunschärfe (Treffmoment mit 30 fps oder wenig Licht) und wenn er hinter dem Körper
-  verschwindet, fehlen Punkte. Dann bleibt der Pfad dort gestrichelt oder leer, und P-Positionen können fehlen.
+  verschwindet oder vor unruhigem Hintergrund (Palmen) steht, fehlen Punkte. Dann bleibt der Pfad dort gestrichelt oder leer, und P-Positionen können fehlen.
 - Zeitlupe: Dauert der Abschwung länger als 0,5 s, weist die App darauf hin, dass das Tempo nicht verlässlich ist.
 - Waggle/Forward-Press direkt vor dem Rückschwung kann den erkannten Startzeitpunkt leicht verschieben
   (in der Sichtprüfung kontrollierbar).

@@ -33,8 +33,8 @@ def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
 
 def signals(track: PoseTrack) -> dict[str, np.ndarray | float]:
     fps = track.meta.fps
-    hands = track.hands_px()
-    sh = track.shoulders_px()
+    hands = track.steady(track.hands_px())
+    sh = track.steady(track.shoulders_px())
     torso = track.torso_len_px()
     S = float(np.nanmedian(torso)) if np.isfinite(torso).any() else float("nan")
     win = max(1, int(round(0.1 * fps)) | 1)

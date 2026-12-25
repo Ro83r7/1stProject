@@ -24,6 +24,6 @@ def positions_poster(tiles: list[tuple[str, dict, np.ndarray]], brand: str, acce
         tx = 74 if len(name) < 3 else 92
         draw_text_bgr(img, (cx + 4, cy + th + 6), name, 34, hex_to_rgb(accent), "bold")
         draw_text_bgr(img, (cx + tx, cy + th + 6), x["label"], 26, (240, 240, 240), "bold")
-        draw_text_bgr(img, (cx + tx, cy + th + 38), x["part"] + (" · Schläger verdeckt" if x.get("club_hidden") else ""), 22, (165, 165, 165))
+        draw_text_bgr(img, (cx + tx, cy + th + 38), x["part"] + (" · Schläger nicht erkannt" if x.get("club_hidden") else ""), 22, (165, 165, 165))
     draw_text_bgr(img, (W // 2, H - FOOT // 2), brand, 28, (200, 200, 200), "bold", anchor="mm")
     return img

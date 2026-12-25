@@ -76,6 +76,7 @@ class PoseTrack:
     club: np.ndarray = field(default=None)  # (F, 4) gx, gy, hx, hy normiert
     club_src: np.ndarray = field(default=None)  # (F,) 0=keine, 1=Heuristik, 2=Bilderkennung, 3=im Bild gesehen (geglättet), 4=kurz verdeckt, aus der Bahn geschätzt, -1=nicht zu sehen (wird nicht aufgefüllt)
     spread: np.ndarray = field(default=None)    # (F, 33) Streuung der Pose-Durchläufe (Bildhöhen), NaN = unbekannt
+    cam: np.ndarray = field(default=None)       # (F, 2, 3) Kamerabewegung: Pixel im Frame → Pixel im Bezugsbild, None = steht still
 
     # ---------- Konstruktion ----------
     @classmethod
@@ -99,7 +100,8 @@ class PoseTrack:
         if club is not None and self.club_src is not None:
             club[self.club_src == -1] = np.nan
         if getattr(self, "is_smoothed", False):
-            out = PoseTrack(self.meta, self.lm, self.world, self.detected, self.analyzed, club, self.club_src)
+            out = PoseTrack(self.meta, self.lm, self.world, self.detected, self.analyzed, club, self.club_src,
+                            cam=self.cam)
             out.is_smoothed = True
             out.smoothing_info = getattr(self, "smoothing_info", {})
             return out
@@ -107,7 +109,7 @@ class PoseTrack:
         cached = getattr(self, "_filled_cache", None)
         if cached is not None and cached[0] == key:
             out = PoseTrack(self.meta, cached[1].lm, cached[1].world, self.detected, self.analyzed, club,
-                            self.club_src)
+                            self.club_src, cam=self.cam)
             out.is_smoothed = True
             out.smoothing_info = cached[1].smoothing_info
             return out
@@ -122,7 +124,7 @@ class PoseTrack:
                                           self.meta.width, self.meta.height,
                                           spread=self.spread)
         out = PoseTrack(self.meta, lm.astype(np.float32), world.astype(np.float32), self.detected,
-                        self.analyzed, club, self.club_src)
+                        self.analyzed, club, self.club_src, cam=self.cam)
         out.smoothing_info = info
         out.is_smoothed = True
         self._filled_cache = (key, out)
@@ -146,8 +148,15 @@ class PoseTrack:
             club = self.club.copy()
             club[:, 0] = 1.0 - club[:, 0]
             club[:, 2] = 1.0 - club[:, 2]
+        cam = None
+        if self.cam is not None:        # x → W − x davor und danach
+            W = self.meta.width
+            cam = self.cam.copy()
+            cam[:, 0, 1], cam[:, 1, 0] = -self.cam[:, 0, 1], -self.cam[:, 1, 0]
+            cam[:, 0, 2] = W - W * self.cam[:, 0, 0] - self.cam[:, 0, 2]
+            cam[:, 1, 2] = self.cam[:, 1, 2] + W * self.cam[:, 1, 0]
         out = PoseTrack(self.meta, lm, world, self.detected, self.analyzed, club, self.club_src,
-                        None if self.spread is None else self.spread[:, MIRROR_PERM])
+                        None if self.spread is None else self.spread[:, MIRROR_PERM], cam)
         out.is_smoothed = getattr(self, "is_smoothed", False)  # Spiegeln braucht keine neue Glättung
         return out
 
@@ -159,6 +168,7 @@ class PoseTrack:
         buf = io.BytesIO()
         np.savez_compressed(buf, lm=self.lm, world=self.world, detected=self.detected, analyzed=self.analyzed,
                             club=self.club, club_src=self.club_src, spread=self.spread_or_nan(),
+                            cam=self.cam if self.cam is not None else np.zeros((0, 2, 3)),
                             smoothed=np.array([bool(getattr(self, "is_smoothed", False))]),
                             meta=np.array([self.meta.fps, self.meta.frame_count, self.meta.width,
                                            self.meta.height]))
@@ -170,7 +180,8 @@ class PoseTrack:
         m = z["meta"]
         meta = VideoMeta(float(m[0]), int(m[1]), int(m[2]), int(m[3]))
         t = cls(meta, z["lm"], z["world"], z["detected"], z["analyzed"], z["club"], z["club_src"],
-                z["spread"] if "spread" in z.files else None)
+                z["spread"] if "spread" in z.files else None,
+                z["cam"] if "cam" in z.files and len(z["cam"]) else None)
         t.is_smoothed = bool(z["smoothed"][0]) if "smoothed" in z.files else False
         return t
 
@@ -201,6 +212,20 @@ class PoseTrack:
             out = np.nansum(pts * w[..., None], axis=0) / w.sum(axis=0)[:, None]
         out[w.sum(axis=0) == 0] = np.nan
         return out
+
+    def steady(self, p: np.ndarray, frames: np.ndarray | int | None = None) -> np.ndarray:
+        """Bildpunkte (n, 2) aus ``frames`` (Standard: Zeile = Frame) ohne Kamerabewegung, im Bezugsbild."""
+        if self.cam is None:
+            return p
+        c = self.cam if frames is None else self.cam[frames]
+        return np.einsum("...ij,...j->...i", c[..., :2], p) + c[..., 2]
+
+    def at_frame(self, p: np.ndarray, f: int) -> np.ndarray:
+        """Umkehrung von :meth:`steady`: Punkte (n, 2) des Bezugsbilds dorthin legen, wo sie in Frame f zu sehen sind."""
+        if self.cam is None:
+            return p
+        c = self.cam[f]
+        return np.linalg.solve(c[:, :2], (p - c[:, 2]).T).T
 
     def shoulders_px(self) -> np.ndarray:
         return self.mid_px(L_SHOULDER, R_SHOULDER)

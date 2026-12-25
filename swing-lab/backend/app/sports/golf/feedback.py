@@ -103,12 +103,13 @@ def build(evaluation: dict, metric_defs: dict, fmt) -> dict:
     if not strengths:
         strengths.append({"metric": None, "text": "Du hast den Mut, deinen Schwung zu filmen – das ist der erste Schritt!"})
 
-    # 1 wichtigster Fix: rot vor gelb, gewichtet nach Wichtigkeit und Abstand
+    # 1 wichtigster Fix: gemessen vor geschätzt, dann rot vor gelb, gewichtet nach Wichtigkeit und Abstand
     def severity(m):
         r = ratings[m]
         base = {"red": 2.0, "yellow": 1.0, "green": 0.0}[r["rating"]]
         return base + min(r["norm_dev"], 3.0) * 0.3 + metric_defs[m].weight * 0.2
-    cands = sorted([m for m in rated if ratings[m]["rating"] != "green"], key=severity, reverse=True)
+    cands = sorted([m for m in rated if ratings[m]["rating"] != "green"],
+                   key=lambda m: (not metric_defs[m].estimate, severity(m)), reverse=True)
     if cands:
         m = cands[0]
         d = ratings[m]["direction"]
@@ -128,7 +129,7 @@ def build(evaluation: dict, metric_defs: dict, fmt) -> dict:
     line1 = _tempo_line(values, fmt)
     others = [m for m in rated if m != "tempo_ratio" and m in COMPARE]
     if others:
-        m = max(others, key=closeness)
+        m = max(others, key=lambda m: (not metric_defs[m].estimate, closeness(m)))
         line2 = COMPARE[m].format(v=fmt(m, values[m]), pro=fmt(m, ratings[m]["pro"]))
     else:
         line2 = "Weitere Vergleiche brauchen ein Video, auf dem der ganze Körper gut zu sehen ist."

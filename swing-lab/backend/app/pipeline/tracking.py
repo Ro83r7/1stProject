@@ -8,7 +8,7 @@ Stufe 2 (Bewertung) läuft.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 
 from ..sports.base import AnalysisContext, Segment, SportPlugin
+from .camera import camera_motion
 from .calibration import LEG_FRACTION, Calibration, calibrate
 from .objects.club_ball import (BALL_RADIUS_CM, CLUB_LEN_FRACTION, detect_ball, fuse_club, heuristic_club,
                                  shaft_candidates, track_club,
@@ -161,8 +162,16 @@ def _track_club_net(proxy: Path, segs: list[Segment], plugin: SportPlugin, fille
             done += 1
             if done % 30 == 0:
                 tick(done / max(total, 1))
-    club, src, info = track_club_net(cands, hands, body_px, meta.fps, (meta.width, meta.height), wins)
+    # ohne Kamerabewegung verfolgen: Hintergrund (Bäume, Pfosten) bleibt dann stehen und wird aussortiert
+    size = np.array([meta.width, meta.height])
+    if track.cam is not None:
+        cands = {f: [replace(c, grip=track.steady(c.grip, f), head=track.steady(c.head, f)) for c in cs]
+                 for f, cs in cands.items()}
+    club, src, info = track_club_net(cands, filled.steady(hands), body_px, meta.fps, (meta.width, meta.height), wins)
     if club is not None:
+        if track.cam is not None:
+            for f in np.where(np.isfinite(club).all(axis=1))[0]:
+                club[f] = (track.at_frame(club[f].reshape(2, 2) * size, f) / size).ravel()
         track.club[:] = club
         track.club_src[:] = np.where(src > 0, src, SRC_HIDDEN)
     info["windows"] = [[int(a), int(b)] for a, b in wins]
@@ -175,7 +184,7 @@ def _refine_impact(segs: list[Segment], track: PoseTrack, body_px: float) -> Non
     Parabel durch die drei kleinsten Abstände → Genauigkeit unter einem Frame. Nur mit gesehenem Schläger.
     """
     fps, size = track.meta.fps, np.array([track.meta.width, track.meta.height])
-    head = track.club[:, 2:4] * size
+    head = track.steady(track.club[:, 2:4] * size)
     seen = (track.club_src == SRC_SEEN) & np.isfinite(head).all(axis=1)
     for seg in segs:
         e = seg.events
@@ -283,6 +292,16 @@ def run_tracking(proxy: Path, meta: VideoMeta, params: TrackingParams, plugin: S
     finally:
         provider.close()
 
+    cam_info: dict = {"moved": False}
+    if not provider.is_mock and segs:
+        progress(0.75, "Kamerabewegung messen …")
+        lead = int(0.8 * meta.fps)
+        track.cam, cam_info = camera_motion(
+            proxy, filled, _merge_windows([(a - lead, b) for a, b in plugin.refine_windows(segs, meta.fps)], F),
+            club.body_px())
+        if track.cam is not None:
+            segs = plugin.detect_segments(track.filled(), ctx) or segs
+
     # Schläger: Bildbeobachtungen als geglätteter Winkel-Versatz zur Arm-Schätzung (ruhiger Pfad)
     filled = track.filled()
     track.club = fuse_club(filled, track.club, track.club_src, club.body_px(), params.handedness,
@@ -336,6 +355,14 @@ def run_tracking(proxy: Path, meta: VideoMeta, params: TrackingParams, plugin: S
     if not segs:
         warnings.append("Kein Schwung erkannt. Tipp: ganzer Körper inkl. Füße und Schläger im Bild, "
                         "Video beginnt vor dem Rückschwung.")
+    if segs and not provider.is_mock:
+        cam_info["shift_cm"] = round(cam_info["shift_px"] / calib.px_per_cm, 1)
+        if not cam_info["measured"]:
+            warnings.append("Es ist unklar, ob sich die Kamera bewegt hat – Kopf- und Hüftbewegung sind unsicher. "
+                            "Tipp: Handy auf ein Stativ stellen.")
+        elif cam_info["shift_cm"] > 5:
+            warnings.append(f"Die Kamera hat sich mitbewegt (etwa {cam_info['shift_cm']:.0f} cm). Das ist "
+                            "herausgerechnet. Am genauesten misst die App mit einem Stativ.")
     if not calib.reliable:
         warnings.append("Kalibrierung unsicher (Beine nicht gut sichtbar) – cm-Werte sind grob.")
     vis = track.lm[track.detected, :, 3] if detected else np.zeros((0, 33))
@@ -355,6 +382,7 @@ def run_tracking(proxy: Path, meta: VideoMeta, params: TrackingParams, plugin: S
         "dense_frames": refined,
         "smoothing": {"method": "Seitentausch-Korrektur, Knochenlängen-Check, Kalman-RTS-Glätter",
                       **getattr(filled, "smoothing_info", {})},
+        "camera": cam_info,
         "detection_rate": round(rate, 3),
         "joint_visibility": joint_q,
         "club": {

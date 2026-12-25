@@ -56,9 +56,9 @@ def club_path(track: PoseTrack, a: int, b: int, sub: int = 6) -> list[np.ndarray
     """Schlägerkopf-Bahn von Frame a bis b: je Frame-Schritt ein kleines Kurvenstück (sub+1, 2) in Pixeln.
 
     Catmull-Rom-Spline durch die gemessenen Kopfpositionen – bei schnellem Abschwung liegen sie weit
-    auseinander, gerade Verbindungen sähen eckig aus. Wo der Schläger unbekannt ist, fehlt das Stück.
+    auseinander, gerade Verbindungen sähen eckig aus. Koordinaten ohne Kamerabewegung (siehe ``PoseTrack.steady``). Wo der Schläger unbekannt ist, fehlt das Stück.
     """
-    h = track.club[:, 2:4].astype(np.float64) * np.array([track.meta.width, track.meta.height])
+    h = track.steady(track.club[:, 2:4].astype(np.float64) * np.array([track.meta.width, track.meta.height]))
     ok = np.isfinite(h).all(axis=1)
     t = np.linspace(0, 1, sub + 1)[:, None]
     out = []
@@ -74,16 +74,16 @@ def club_path(track: PoseTrack, a: int, b: int, sub: int = 6) -> list[np.ndarray
     return out
 
 
-def _draw_club_path(img: np.ndarray, track: PoseTrack, start: int, f: int, top: int | None, view: View,
+def _draw_club_path(img: np.ndarray, track: PoseTrack, start: int, last: int, f: int, top: int | None, view: View,
                     thickness: int) -> None:
     """Rückschwung gelb, ab dem Top orange; kurz verdeckte, geschätzte Stücke gestrichelt."""
     dash, run = 5.0 * thickness, 0.0        # Strichlänge in Pixeln, läuft über Frame-Grenzen weiter
-    for k, pts in enumerate(club_path(track, start, f)):
+    for k, pts in enumerate(club_path(track, start, last)):
         if len(pts) == 0:
             continue
         i = start + k
         col = BACK if top is None or i < top else DOWN
-        p = view.map(pts)
+        p = view.map(track.at_frame(pts, f))
         if track.club_src is None or 4 not in (track.club_src[i], track.club_src[i + 1]):
             cv2.polylines(img, [np.round(p * 8).astype(np.int32)], False, col, thickness, cv2.LINE_AA, 3)
             run = 0.0
@@ -97,14 +97,14 @@ def _draw_club_path(img: np.ndarray, track: PoseTrack, start: int, f: int, top: 
             run += float(np.linalg.norm(b - a))
 
 
-def _draw_plane(img: np.ndarray, track: PoseTrack, addr: int, view: View, thickness: int) -> None:
+def _draw_plane(img: np.ndarray, track: PoseTrack, addr: int, f: int, view: View, thickness: int) -> None:
     """Schaftebene beim Ansprechen als feine Linie, nach oben verlängert (Blick Down-the-Line)."""
     c = track.club[max(0, addr - 3): addr + 2].astype(np.float64)
     c = c[np.isfinite(c).all(axis=1)]
     if not len(c):
         return
     c = np.median(c, axis=0) * np.array([track.meta.width, track.meta.height] * 2)
-    grip, head = c[:2], c[2:]
+    grip, head = track.at_frame(track.steady(c.reshape(2, 2), addr), f)
     _dashed(img, view.map(head), view.map(head + (grip - head) * 2.6), PLANE, thickness, dash=14)
 
 
@@ -122,7 +122,7 @@ def draw_overlay(img: np.ndarray, track: PoseTrack, f: int, view: View, accent_b
     if np.isnan(lm).all():
         return
     P = view.map(lm)
-    hands_all = track.hands_px()
+    hands_all = track.steady(track.hands_px())
 
     start = seg_events["address"] if seg_events else max(0, f - int(track.meta.fps * 1.5))
 
@@ -131,17 +131,18 @@ def draw_overlay(img: np.ndarray, track: PoseTrack, f: int, view: View, accent_b
     if phase_paths and seg_events:
         start = max([start] + [seg_events[k] for k in ("top", "impact") if seg_events[k] < f])
     if last > start:
-        _polyline(img, view.map(hands_all[start: last + 1]), accent_bgr, t + 1, fade=True)
+        _polyline(img, view.map(track.at_frame(hands_all[start: last + 1], f)), accent_bgr, t + 1, fade=True)
         if track.club is not None:
-            _draw_club_path(img, track, start, last, seg_events["top"] if seg_events else None, view, t)
+            _draw_club_path(img, track, start, last, f, seg_events["top"] if seg_events else None, view, t)
 
     if plane and seg_events and track.club is not None and f >= seg_events["address"]:
-        _draw_plane(img, track, seg_events["address"], view, max(1, t - 1))
+        _draw_plane(img, track, seg_events["address"], f, view, max(1, t - 1))
 
     # Kopf-Referenzkreis (Position beim Ansprechen) bis zum Treffmoment – danach darf der Kopf mitgehen
     if seg_events and px_per_cm and f <= seg_events.get("impact", f):
         a = seg_events["address"]
         hp = (track.lm[a, 7, :2] + track.lm[a, 8, :2]) / 2 * np.array([W, H])
+        hp = track.at_frame(track.steady(hp, a)[None], f)[0]      # derselbe Ort, auch wenn die Kamera schwenkt
         cur = (track.lm[f, 7, :2] + track.lm[f, 8, :2]) / 2 * np.array([W, H])
         if not np.isnan(hp).any():
             r = head_tol_cm[0] * px_per_cm * view.scale
@@ -183,7 +184,10 @@ def draw_overlay(img: np.ndarray, track: PoseTrack, f: int, view: View, accent_b
             cv2.circle(img, p, t + 3, (20, 20, 20), 1, cv2.LINE_AA)
     # Ball
     if ball:
-        c = _pt(view.map(np.array([ball["x"] * W, ball["y"] * H])))
+        at = np.array([ball["x"] * W, ball["y"] * H])
+        if seg_events:
+            at = track.at_frame(track.steady(at, seg_events["address"])[None], f)[0]
+        c = _pt(view.map(at))
         if c:
             cv2.circle(img, c, max(4, int(ball["r"] * W * view.scale) + 3), (255, 255, 255), t, cv2.LINE_AA)
 

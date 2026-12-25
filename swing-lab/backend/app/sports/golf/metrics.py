@@ -73,8 +73,8 @@ def series(track: PoseTrack, calib: Calibration, ctx: AnalysisContext) -> dict[s
         return np.linalg.norm(d, axis=1) * np.sign(d[:, 0])
     hip_w2, sh_w2 = sw(L_HIP, R_HIP), sw(L_SHOULDER, R_SHOULDER)
 
-    head = track.head_px()
-    hands = track.hands_px()
+    head = track.steady(track.head_px())        # ohne Kamerabewegung
+    hands = track.steady(track.hands_px())
     return dict(hands_x=hands[:, 0], hands_y=hands[:, 1], tilt=tilt, tilt2=tilt2, tilt3=tilt3, knee=knee_flex, hip_yaw=hip_yaw, sh_yaw=sh_yaw,
                 hip_w2=hip_w2, sh_w2=sh_w2, head_x=head[:, 0], head_y=head[:, 1],
                 px_per_cm=np.full(track.F, calib.px_per_cm), world_ok=np.full(track.F, world_ok),
@@ -170,7 +170,7 @@ def compute(track: PoseTrack, seg: Segment, calib: Calibration, ctx: AnalysisCon
         plane_imp = pos.shaft_elevation(track, e["impact"], 1) - el0
         if "P5" in P:
             plane_p5 = pos.shaft_elevation(track, P["P5"]["frame"], 1) - el0
-        hip = track.hips_px()[:, 0]
+        hip = track.steady(track.hips_px())[:, 0]
         toe = np.nanmedian(track.lm[addr][:, [31, 32], 0] - track.lm[addr][:, [29, 30], 0])   # Zehen = Ballseite
         hip_shift = float((_nanmed(hip[_win(e["impact"], fps, 0.02, 0.02, F)]) - _nanmed(hip[addr]))
                           * np.sign(toe) / calib.px_per_cm)

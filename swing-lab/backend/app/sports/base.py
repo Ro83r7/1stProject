@@ -30,6 +30,7 @@ class MetricDef:
     weight: float = 1.0
     kid_text: str = ""   # Erklärung in einfacher Sprache
     best_view: str = ""  # face_on | down_the_line | any
+    estimate: bool = False   # nur grob geschätzt → wird nur Haupttipp, wenn alle gemessenen Werte grün sind
 
     def fmt(self, v: float | None) -> str:
         if v is None or (isinstance(v, float) and np.isnan(v)):
