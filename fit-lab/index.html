@@ -189,7 +189,7 @@ a.card{color:var(--ink)}
    Fit Lab – Cardio & Kraft (FitX)           Daten: localStorage + Supabase-Sync
    Einheiten (kind): hiit | z2 | kraft   (später erweiterbar: mobility, neuro …)
    ========================================================= */
-const APP_V='2.2';
+const APP_V='2.3';
 const KEY='fitlab.v1', DRAFT_KEY='fitlab.draft', SYNC_KEY='fitlab.sync', UI_KEY='fitlab.ui', BAK_KEY='fitlab.bak';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -231,7 +231,7 @@ const EX0=[
  {id:'schulterpresse',x:1,n:'Schulterpresse',g:'Geräte',m:'Schultern',t:'w',w:45,s:2.5},
  {id:'latzug',x:1,n:'Latzug',g:'Geräte',m:'Rücken',t:'w',w:45,s:2.5},
  {id:'trizeps_m',n:'Trizepsmaschine',g:'Geräte',m:'Arme',t:'w',w:45,s:2.5,ds:3,dv:12},
- {id:'rudern',n:'Rudern (Gerät)',g:'Geräte',m:'Rücken',t:'w',w:45,s:2.5},
+ {id:'rudern',x:1,n:'Rudern (Gerät)',g:'Geräte',m:'Rücken',t:'w',w:45,s:2.5},
  {id:'pullup_sup',n:'Pull-Up (supported)',g:'Geräte',m:'Rücken',t:'w',w:20,s:2.5,a:1},
  {id:'bauch',n:'Bauchmuskeln (Gerät)',g:'Geräte',m:'Rumpf',t:'w',w:40,s:2.5},
  {id:'rueckenstr',n:'Rückenstrecker (Gerät)',g:'Geräte',m:'Rücken',t:'w',w:40,s:2.5},
@@ -262,7 +262,7 @@ const isDb=ex=>!!ex&&ex.g==='Hanteln'&&ex.t==='w'&&!ex.u&&!ex.a;
 function snapDb(w){return w>=10?Math.ceil(w/2.5-.5-1e-9)*2.5:w}
 function stepDb(w,up){if(up)return w<10?Math.min(10,w+1):(Math.floor(w/2.5+1e-9)+1)*2.5;return w>10?Math.max(10,(Math.ceil(w/2.5-1e-9)-1)*2.5):Math.max(0,w-1)}
 const snapW=(ex,w)=>isCable(ex)?snapCable(w):isDb(ex)?snapDb(w):w;
-/* Mi·Sta: t=Halten (Sätze×s) · sr=Sätze×Wdh. · w=Sätze×Wdh.×Stufe/kg · u=Einheitenname · ds/dv=Default Sätze/Wert */
+/* Mo·Sta: t=Halten (Sätze×s) · sr=Sätze×Wdh. · w=Sätze×Wdh.×Stufe/kg · u=Einheitenname · ds/dv=Default Sätze/Wert */
 const EXM=[
  {id:'deepsquat',n:'Deep Squat Hold',g:'Mobility',m:'Hüfte',k:'mobi',t:'t',ds:2,dv:60},
  {id:'wgs',n:"World's Greatest Stretch",g:'Mobility',m:'Hüfte',k:'mobi',t:'sr',ds:2,dv:5},
@@ -587,7 +587,7 @@ function sessLine0(s){
   if(s.kind==='hiit')return {ic:'⚡',k:0,t:`HIIT ${s.n} × ${s.m} min`,d:`${nf(s.speed,1)} km/h${s.hf?` · HF-Peak ${s.hf}`:''}${s.note?` · ${esc(s.note)}`:''}`};
   if(s.kind==='z2'){const md=MODES[s.mode]||MODES.tm;return {ic:md.ic,k:0,t:`${zName(s.zone)} · ${md.n}`,d:`${nf(s.min,0)} min · ${nf(s.km,2)} km · ${z2Metric(s)}${s.hf?` · Ø HF ${s.hf}`:''}${s.note?` · ${esc(s.note)}`:''}`}}
   const names=(s.items||[]).map(i=>exName(i.ex,i.n)).join(', ');
-  if(s.kind==='mobi')return {ic:ICONS.tab,k:1,t:`Mi·Sta · ${(s.items||[]).length} Übungen`,d:esc(names)};
+  if(s.kind==='mobi')return {ic:ICONS.tab,k:1,t:`Mo·Sta · ${(s.items||[]).length} Übungen`,d:esc(names)};
   return {ic:'🏋️',k:1,t:`Kraft · ${(s.items||[]).length} Übungen`,d:`${esc(names)}${kraftVol(s)?` · Volumen ${nf(kraftVol(s)/1000,1)} t`:''}`};
 }
 const isZ23=s=>s.kind==='z2'&&(s.zone||2)<4;
@@ -656,7 +656,7 @@ function questPool1(ws){
     {id:'goals',ic:'🎯',n:'Alle 4 Wochenziele',goal:4,val:goalsMet(ws)},
     {id:'pr',ic:'🏆',n:'Einen neuen Rekord aufstellen',goal:1,val:prsIn(ws,we).length},
     {id:'z2',ic:'🫀',n:`Zone 2/3: ${g.z2+30} min`,goal:g.z2+30,val:t.z2min,u:' min'},
-    {id:'mobi',ic:'🧘',n:`Mi·Sta an ${(g.mobi||2)+1} Tagen`,goal:(g.mobi||2)+1,val:t.mobi},
+    {id:'mobi',ic:'🧘',n:`Mo·Sta an ${(g.mobi||2)+1} Tagen`,goal:(g.mobi||2)+1,val:t.mobi},
     {id:'all4',ic:'🌈',n:'Alle 4 Trainingsarten',goal:4,val:new Set(ss.map(x=>x.kind)).size},
     {id:'sh',ic:'🦾',n:'Schulter-Kern an 2 Tagen',goal:2,val:sh},
   ];
@@ -681,7 +681,7 @@ function questTiers(ws){
     mittel:{xp:45,q:[
       {id:'d4',ic:'🗓️',n:'4 Trainingstage',goal:4,val:t.n},
       {id:'zg',ic:'🫀',n:`Zone 2/3: ${Math.max(30,g.z2)} min`,goal:Math.max(30,g.z2),val:t.z2min,u:' min'},
-      {id:'m2',ic:'🧘',n:`Mi·Sta an ${Math.max(2,g.mobi)} Tagen`,goal:Math.max(2,g.mobi),val:t.mobi},
+      {id:'m2',ic:'🧘',n:`Mo·Sta an ${Math.max(2,g.mobi)} Tagen`,goal:Math.max(2,g.mobi),val:t.mobi},
       {id:'sh2',ic:'🦾',n:'Schulter-Kern an 2 Tagen',goal:2,val:sh},
       {id:'div',ic:'🎨',n:'14 verschiedene Übungen',goal:14,val:new Set(items.map(i=>i.ex)).size},
       {id:'all4',ic:'🌈',n:'Alle 4 Trainingsarten',goal:4,val:new Set(ss.map(x=>x.kind)).size}]},
@@ -780,7 +780,7 @@ function badgeList0(){
     B('pr1','🏆','Erster Rekord',prs,1,'Kraft'),B('pr10','🏅','10 Rekorde',prs,10,'Kraft'),B('pr25','👑','25 Rekorde',prs,25,'Kraft'),B('plat1','🧱','Plateau durchbrochen',plat,1,'Kraft'),B('plat5','🔨','5 Plateaus durchbrochen',plat,5,'Kraft'),
     B('h10','⚡','10 × HIIT',h.length,10,'Cardio'),B('h25','🌩️','25 × HIIT',h.length,25,'Cardio'),B('s14','💨','HIIT 14 km/h',Math.max(0,...h.map(x=>x.speed||0)),14,'Cardio',v=>nf(v,1)),B('s15','☄️','HIIT 15 km/h',Math.max(0,...h.map(x=>x.speed||0)),15,'Cardio',v=>nf(v,1)),
     B('z30','🚶','30 min Zone 2 am Stück',Math.max(0,...z.filter(isZ23).map(x=>x.min||0)),30,'Cardio'),B('z60','🫀','60 min Zone 2 am Stück',Math.max(0,...z.filter(isZ23).map(x=>x.min||0)),60,'Cardio'),B('km42','🏃','Marathon in Etappen (42 km)',T.km,42.2,'Cardio',v=>nf(v,1)),B('zh10','⏱️','10 h in Zone 2/3',T.z2min/60,10,'Cardio',v=>nf(v,1)),
-    B('m10','🧘','10 Mi·Sta-Tage',mb.length,10,'Beweglich'),B('m30','🌿','30 Mi·Sta-Tage',mb.length,30,'Beweglich'),B('sh12','🦾','Schulter-Kern 12 Tage',shd,12,'Beweglich'),B('sh40','🛡️','Schulter-Kern 40 Tage',shd,40,'Beweglich'),
+    B('m10','🧘','10 Mo·Sta-Tage',mb.length,10,'Beweglich'),B('m30','🌿','30 Mo·Sta-Tage',mb.length,30,'Beweglich'),B('sh12','🦾','Schulter-Kern 12 Tage',shd,12,'Beweglich'),B('sh40','🛡️','Schulter-Kern 40 Tage',shd,40,'Beweglich'),
     B('w1','🎯','Wochenziel erreicht',wk,1,'Ziele'),B('perf4','🎖️','4 × alle Wochenziele',wk,4,'Ziele'),B('all4','🌈','Allrounder-Woche',all4,4,'Ziele'),
     B('q1','📜','Erste Quest',qn,1,'Ziele'),B('q10','🗺️','10 Quests',qn,10,'Ziele'),B('q50','🧭','50 Quests',qn,50,'Ziele'),B('qall','🌟','Quest-Woche komplett',qall,1,'Ziele'),B('qall4','✨','4 Quest-Wochen komplett',qall,4,'Ziele'),
     B('mb','🥉','Monatsmission Bronze',mg.filter(m=>m.stage>=1).length,1,'Ziele'),B('mg','🥇','Monatsmission Gold',mg.filter(m=>m.stage>=3).length,1,'Ziele'),B('mg3','🏰','3 × Mission Gold',mg.filter(m=>m.stage>=3).length,3,'Ziele')
@@ -857,7 +857,7 @@ function pageGami(){
   ${safe(lifeCard,'Lebenswerk')}
   <div class="card"><div class="lbl">Abzeichen · ${B.filter(x=>x.ok).length} / ${B.length}</div>${groups.map(g=>`<div class="small" style="margin-top:14px;font-weight:900">${g}</div><div class="badges">${B.filter(b=>b.g===g).map(x=>{const f=x.f||(v=>nf(v,0));return `<div class="badge ${x.ok?'':'off'}"><span class="bi">${x.ic}</span>${esc(x.n)}${x.ok?'':`<span class="bp">${f(x.val)} / ${f(x.goal)}</span>`}</div>`}).join('')}</div>`).join('')}</div>
   <div class="card"><div class="lbl">🏆 Rekordbuch</div>${rec.length?`<table class="t"><tr><th>Übung</th><th>Bestwert</th><th class="r">seit</th><th class="r">Rek.</th></tr>${rec.map(r=>`<tr><td>${esc(r[0])}</td><td class="num">${esc(r[1])}</td><td class="r num">${fmtShort(r[2])}</td><td class="r num">${r[3]||'–'}</td></tr>`).join('')}</table><div class="tiny muted" style="margin-top:8px">Rek. = wie oft du den Wert schon verbessert hast.</div>`:'<div class="empty">Noch keine Einträge.</div>'}</div>
-  <div class="card"><div class="lbl">So kommen deine XP zusammen</div><table class="t">${[['Kraft (40 + 8 je Übung)',P.kraft],['HIIT (80 + Tempo-Bonus)',P.hiit],['Zone 2/3 (1,2 je Minute)',P.z2],['Mi·Sta (25 + 5 je Übung)',P.mobi],[`Trainingstage (${DAYXP} je Tag)`,P.tage],[`Rekorde (${PRXP} je Rekord)`,P.pr],['Wochen-Quests',P.quests],['Monatsmissionen',P.mission]].map(([n,v])=>`<tr><td>${n}</td><td class="r num">${nf(v,0)}</td></tr>`).join('')}</table></div>
+  <div class="card"><div class="lbl">So kommen deine XP zusammen</div><table class="t">${[['Kraft (40 + 8 je Übung)',P.kraft],['HIIT (80 + Tempo-Bonus)',P.hiit],['Zone 2/3 (1,2 je Minute)',P.z2],['Mo·Sta (25 + 5 je Übung)',P.mobi],[`Trainingstage (${DAYXP} je Tag)`,P.tage],[`Rekorde (${PRXP} je Rekord)`,P.pr],['Wochen-Quests',P.quests],['Monatsmissionen',P.mission]].map(([n,v])=>`<tr><td>${n}</td><td class="r num">${nf(v,0)}</td></tr>`).join('')}</table></div>
   </div>`;
 }
 /* Einmalig: alte Seilzug-Sätze auf die Stapelstufen setzen (idempotent; Sicherung vorher) */
@@ -885,7 +885,7 @@ function dbMigrate(){
   try{const old=JSON.parse(localStorage.getItem('fitlab.dblog')||'[]');localStorage.setItem('fitlab.dblog',JSON.stringify([...old,...ch].slice(-200)))}catch(e){}
   setTimeout(()=>toast(`🔧 ${ch.length} Hantel-Einträge auf 2,5-kg-Stufen umgestellt (z. B. ${nf(ch[0].a,2)} → ${nf(ch[0].b,2)} kg). Sicherung unter Mehr → Daten.`,9000),400);
 }
-/* Je Tag höchstens eine Kraft- und eine Mi·Sta-Einheit (z. B. wenn zwei Geräte offline gespeichert haben) */
+/* Je Tag höchstens eine Kraft- und eine Mo·Sta-Einheit (z. B. wenn zwei Geräte offline gespeichert haben) */
 function mergeKraftDays(){
   rev++;const by=new Map();
   for(const s of [...S.sessions].sort(cmpS)){if(s.kind!=='kraft'&&s.kind!=='mobi')continue;const k=s.kind+s.date;if(!by.has(k))by.set(k,[]);by.get(k).push(s)}
@@ -907,13 +907,13 @@ function pageDash(){
     <div class="card dark">
       <div class="row sp"><span class="lbl">Diese Woche</span><span class="tag">🔥 ${st.cur} Wochen-Serie${st.shield?' '+'🛡️'.repeat(st.shield):''}</span></div>
       <div class="hero-num" style="margin-top:8px;color:var(--accent)">${w.n}<small style="font-size:1rem;color:var(--muted);margin-left:8px">${w.n===1?'Trainingstag':'Trainingstage'}</small></div>
-      ${progRow('⚡ HIIT',w.hiit,g.hiit)}${progRow('🏃 Zone 2/3',w.z2min,g.z2,' min')}${progRow('🏋️ Kraft',w.kraft,g.kraft)}${progRow('🧘 Mi·Sta',w.mobi,g.mobi)}
+      ${progRow('⚡ HIIT',w.hiit,g.hiit)}${progRow('🏃 Zone 2/3',w.z2min,g.z2,' min')}${progRow('🏋️ Kraft',w.kraft,g.kraft)}${progRow('🧘 Mo·Sta',w.mobi,g.mobi)}
     </div>
     <div class="grid g2">
       <a class="btn primary lg block" href="#/cardio" style="flex-direction:column;gap:2px;border-radius:20px">⚡<span class="tiny">HIIT</span></a>
       <a class="btn primary lg block" href="#/cardio" data-a="gotoz2" style="flex-direction:column;gap:2px;border-radius:20px">🏃<span class="tiny">Zone 2/3</span></a>
       <a class="btn dark lg block" href="#/kraft" style="flex-direction:column;gap:2px;border-radius:20px">🏋️<span class="tiny">Kraft</span></a>
-      <a class="btn dark lg block" href="#/mobi" style="flex-direction:column;gap:2px;border-radius:20px"><span class="navic">${ICONS.tab}</span><span class="tiny">Mi·Sta</span></a>
+      <a class="btn dark lg block" href="#/mobi" style="flex-direction:column;gap:2px;border-radius:20px"><span class="navic">${ICONS.tab}</span><span class="tiny">Mo·Sta</span></a>
     </div>
     ${safe(yearTeaser,'Jahresrückblick')}
     ${safe(reviewCard,'Wochenrückblick')}
@@ -975,7 +975,7 @@ const review=(kind,off=1)=>memo('rev'+kind+off,()=>{
   cmp('Zone-2/3-Zeit',a.z2min,b.z2min,v=>`${nf(v,0)} min`);
   if(hasPrev&&a.hiitTop!=null&&b.hiitTop!=null){const d=a.hiitTop-b.hiitTop;if(Math.abs(d)<.05)eq.push(`HIIT-Spitze gleich (${nf(a.hiitTop,1)} km/h)`);else (d>0?up:dn).push(`HIIT-Spitze: ${nf(b.hiitTop,1)} → <b>${nf(a.hiitTop,1)} km/h</b>`)}
   cmp('Kraft-Volumen',a.vol,b.vol,v=>`${nf(v/1000,1)} t`);
-  cmp('Mi·Sta-Tage',a.mobi,b.mobi,v=>nf(v,0),.01);
+  cmp('Mo·Sta-Tage',a.mobi,b.mobi,v=>nf(v,0),.01);
   if(hasPrev)for(const key of Object.keys(a.sp))if(b.sp[key]!=null){const [m,zone]=key.split('|'),va=a.sp[key],vb=b.sp[key],d=(va-vb)/vb,md=MODES[m]||MODES.tm;
     const f=v=>m==='bike'||m==='row'?`${nf(v,1)} km/h`:`${paceStr(60/v)} min/km`,nm=`Tempo ${md.n}, ${zName(+zone)}`;
     if(Math.abs(d)<.015)eq.push(`${nm} stabil (${f(va)})`);else (d>0?up:dn).push(`${nm}: ${f(vb)} → <b>${f(va)}</b>`)}
@@ -993,7 +993,7 @@ const review=(kind,off=1)=>memo('rev'+kind+off,()=>{
   }
   /* Fokus */
   let focus='';
-  if(W){const miss=[];if(t.hiit<g.hiit)miss.push(`HIIT (${t.hiit}/${g.hiit})`);if(t.z2min<g.z2)miss.push(`Zone 2/3 (${nf(t.z2min,0)}/${g.z2} min)`);if(t.kraft<g.kraft)miss.push(`Kraft (${t.kraft}/${g.kraft})`);if(t.mobi<g.mobi)miss.push(`Mi·Sta (${t.mobi}/${g.mobi})`);
+  if(W){const miss=[];if(t.hiit<g.hiit)miss.push(`HIIT (${t.hiit}/${g.hiit})`);if(t.z2min<g.z2)miss.push(`Zone 2/3 (${nf(t.z2min,0)}/${g.z2} min)`);if(t.kraft<g.kraft)miss.push(`Kraft (${t.kraft}/${g.kraft})`);if(t.mobi<g.mobi)miss.push(`Mo·Sta (${t.mobi}/${g.mobi})`);
     if(off===0)focus=miss.length?`Diese Woche noch offen: ${miss.join(', ')}.`:'Alle Wochenziele sind schon erreicht. 🎯';
     else focus=miss.length?`Offen geblieben: ${miss.join(', ')}${off===1?' – diese Woche dort ansetzen':''}.`:'Alle Ziele erreicht – Niveau halten.'}
   else if(a.n&&a.weeks){const wk=a.n/a.weeks;focus=dn.length&&hasPrev?`Größter Hebel für das ${P.next}: ${dn[0].replace(/<[^>]+>/g,'').split(':')[0]} wieder aufbauen.`.replace('das nächsten Monat','den nächsten Monat'):`Ø ${nf(wk,1)} Einheiten pro Woche – das Niveau halten.`}
@@ -1152,7 +1152,7 @@ function saveZ2(){
 let D=(()=>{try{const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||'null');if(d&&d.items&&typeof d.items==='object'&&okDate(d.date))return d}catch(e){}return {date:today(),items:{}}})();
 const saveDraft=()=>{try{localStorage.setItem(DRAFT_KEY,JSON.stringify(D))}catch(e){}};
 let DM=(()=>{try{const d=JSON.parse(localStorage.getItem(DRAFT_KEY+'.m')||'null');if(d&&d.items&&typeof d.items==='object'&&okDate(d.date))return d}catch(e){}return {date:today(),items:{}}})();
-/* Entwürfe: gestrichene Übungen raus, verschobene (Core → Mi·Sta) nicht mehr im falschen Tab */
+/* Entwürfe: gestrichene Übungen raus, verschobene (Core → Mo·Sta) nicht mehr im falschen Tab */
 for(const [dr,mobi] of [[D,false],[DM,true]])for(const id of Object.keys(dr.items)){const ex=exById(id);if(ex&&(ex.x||isMobi(ex)!==mobi))delete dr.items[id]}
 const saveDraftM=()=>{try{localStorage.setItem(DRAFT_KEY+'.m',JSON.stringify(DM))}catch(e){}};
 const drOf=el=>el&&el.dataset&&el.dataset.dr==='m'?DM:D;
@@ -1190,7 +1190,7 @@ function pageSets(m){
   const lastK=sortedDesc().find(s=>s.kind===kind);
   const dayS=S.sessions.find(x=>x.kind===kind&&x.date===dr.date);
   const grp=(g,list)=>{const c=list.filter(e=>dr.items[e.id]).length;return `<details class="grp" open><summary><h2>${esc(g)}</h2><span class="tag">${c?c+' gewählt':list.length}</span></summary>${list.map(e=>exRow(e,m,dr)).join('')}</details>`};
-  return `${head(m?'Mi·Sta':'Kraft',`<input type="date" class="dinput" data-kdate${da} max="${today()}" value="${dr.date}" aria-label="Datum">`,m?'Mobility &amp; Stability: Übung antippen = in die Einheit aufnehmen.':'Übung antippen = in die Einheit aufnehmen. Gewicht kommt vom letzten Mal.')}
+  return `${head(m?'Mo·Sta':'Kraft',`<input type="date" class="dinput" data-kdate${da} max="${today()}" value="${dr.date}" aria-label="Datum">`,m?'Mobility &amp; Stability: Übung antippen = in die Einheit aufnehmen.':'Übung antippen = in die Einheit aufnehmen. Gewicht kommt vom letzten Mal.')}
   ${dayS?`<div class="dayhint">✅ Für diesen Tag schon gespeichert: ${esc((dayS.items||[]).map(i=>exName(i.ex,i.n)).join(', '))}.<br>Weitere Übungen werden zur selben Einheit hinzugefügt.</div>`:''}
   <div class="row wrap" style="margin-bottom:14px">
     ${lastK?`<button class="btn sm" data-a="likeLast"${da}>↺ Wie letztes Mal (${fmtShort(lastK.date)})</button>`:''}
@@ -1218,7 +1218,7 @@ function saveKraft(el){
   else S.sessions.push({id,kind,date:day,created:Date.now(),mod:Date.now(),items});
   persist();if(m){DM={date:today(),items:{}};saveDraftM()}else{D={date:today(),items:{}};saveDraft()}
   const tot=S.sessions.find(x=>x.kind===kind&&x.date===day)?.items.length??items.length;
-  toast(`${m?'🧘':'🏋️'} <b>${m?'Mi·Sta':'Kraft'} gespeichert</b> · ${items.length} Übung${items.length>1?'en':''} (${day===today()?'heute':fmtShort(day)} gesamt ${tot})${gamiNote(g0)}${undoBtn()}`,9000);
+  toast(`${m?'🧘':'🏋️'} <b>${m?'Mo·Sta':'Kraft'} gespeichert</b> · ${items.length} Übung${items.length>1?'en':''} (${day===today()?'heute':fmtShort(day)} gesamt ${tot})${gamiNote(g0)}${undoBtn()}`,9000);
   if(route()!=='dash')location.hash='#/dash';else render();
 }
 
@@ -1233,7 +1233,7 @@ function pageHist(){
       <div class="row" style="flex:none"><button class="btn sm" data-a="edit" data-id="${s.id}">Bearb.</button><button class="btn sm danger" data-a="del" data-id="${s.id}">✕</button></div></div>`;
   }
   return `${head('Verlauf')}
-  <div style="margin-bottom:12px">${chips('hfilter',[['all','Alle'],['hiit','HIIT'],['z2','Zone 2/3'],['kraft','Kraft'],['mobi','Mi·Sta']],f,'sm')}</div>
+  <div style="margin-bottom:12px">${chips('hfilter',[['all','Alle'],['hiit','HIIT'],['z2','Zone 2/3'],['kraft','Kraft'],['mobi','Mo·Sta']],f,'sm')}</div>
   <div class="card">${rows||'<div class="empty">Keine Einträge.</div>'}</div>`;
 }
 function editSheet(s){
@@ -1268,7 +1268,7 @@ function saveEdit(id){
     if(odd.length&&!confirm('Ungewöhnliche Werte – wirklich so speichern?\n\n'+odd.join('\n')))return;
     const other=S.sessions.find(x=>x!==s&&x.kind===s.kind&&x.date===date);
     if(other){
-      if(!confirm(`Am ${fmtDate(date)} gibt es schon eine ${s.kind==='mobi'?'Mi·Sta':'Kraft'}-Einheit. Beide zusammenführen?`))return;
+      if(!confirm(`Am ${fmtDate(date)} gibt es schon eine ${s.kind==='mobi'?'Mo·Sta':'Kraft'}-Einheit. Beide zusammenführen?`))return;
       undoSnap(id,other.id);const map=new Map((other.items||[]).map(i=>[i.ex,i]));items.forEach(i=>map.set(i.ex,i));other.items=[...map.values()];bump(other);
       tomb(s);S.sessions=S.sessions.filter(x=>x!==s);persist();closeModal();render();toast(`Mit der Einheit vom ${fmtShort(date)} zusammengeführt ✔${undoBtn()}`,8000);return}
     undoSnap(id);Object.assign(s,{date,items})}
@@ -1285,10 +1285,10 @@ function trendText(pts,unit,per=28,d=2){
 function anaOver(r){
   const from=rangeStart(r),ss=S.sessions.filter(s=>s.date>=from);
   const cats=weeksList(from).map(w=>{const x=S.sessions.filter(s=>weekStart(s.date)===w);
-    return {l:fmtShort(w),stack:[{v:x.filter(s=>s.kind==='hiit').length,c:'#ffc400',name:'HIIT'},{v:x.filter(s=>s.kind==='z2').length,c:'#b27000',name:'Zone 2/3'},{v:x.filter(s=>s.kind==='kraft').length,c:'#15130e',name:'Kraft'},{v:x.filter(s=>s.kind==='mobi').length,c:'#8a8470',name:'Mi·Sta'}]}});
+    return {l:fmtShort(w),stack:[{v:x.filter(s=>s.kind==='hiit').length,c:'#ffc400',name:'HIIT'},{v:x.filter(s=>s.kind==='z2').length,c:'#b27000',name:'Zone 2/3'},{v:x.filter(s=>s.kind==='kraft').length,c:'#15130e',name:'Kraft'},{v:x.filter(s=>s.kind==='mobi').length,c:'#8a8470',name:'Mo·Sta'}]}});
   const z2min=ss.filter(isZ23).reduce((a,s)=>a+s.min,0),wk=Math.max(1,cats.length);
   return `${tiles([['Einheiten',ss.length,''],['Ø pro Woche',nf(ss.length/wk,1),''],['Zone-2/3-Zeit',nf(z2min/60,1),'h','yellow'],['Kraft-Einheiten',ss.filter(s=>s.kind==='kraft').length,'']])}
-  <div class="card"><div class="lbl">Einheiten pro Woche</div>${barChart(cats,{legend:[['#ffc400','HIIT'],['#b27000','Zone 2/3'],['#15130e','Kraft'],['#8a8470','Mi·Sta']]})}</div>${weekTable(from)}`;
+  <div class="card"><div class="lbl">Einheiten pro Woche</div>${barChart(cats,{legend:[['#ffc400','HIIT'],['#b27000','Zone 2/3'],['#15130e','Kraft'],['#8a8470','Mo·Sta']]})}</div>${weekTable(from)}`;
 }
 function anaHiit(r){
   const from=rangeStart(r),h=byKind('hiit').filter(s=>s.date>=from);
@@ -1465,17 +1465,17 @@ function anaGar(r){
 }
 function anaMobi(r){
   const from=rangeStart(r),ms=S.sessions.filter(x=>x.kind==='mobi'&&x.date>=from);
-  if(!ms.length)return `<div class="card empty">Noch keine Mi·Sta-Einheiten im Zeitraum.</div>`;
-  const cats=weeksList(from).map(w=>({l:fmtShort(w),stack:[{v:ms.filter(x=>weekStart(x.date)===w).length,c:'#8a8470',name:'Mi·Sta'}]}));
+  if(!ms.length)return `<div class="card empty">Noch keine Mo·Sta-Einheiten im Zeitraum.</div>`;
+  const cats=weeksList(from).map(w=>({l:fmtShort(w),stack:[{v:ms.filter(x=>weekStart(x.date)===w).length,c:'#8a8470',name:'Mo·Sta'}]}));
   const used=allEx().filter(e=>ms.some(x=>(x.items||[]).some(i=>i.ex===e.id)));
-  if(!used.length)return `<div class="card"><div class="lbl">Mi·Sta-Einheiten pro Woche</div>${barChart(cats,{legend:[]})}</div>`;
+  if(!used.length)return `<div class="card"><div class="lbl">Mo·Sta-Einheiten pro Woche</div>${barChart(cats,{legend:[]})}</div>`;
   if(!used.some(e=>e.id===ui.ana.mx))ui.ana.mx=used[0].id;
   const ex=exById(ui.ana.mx),mt=ex.t==='t'?'sec':ex.t==='w'?'w':'reps';
   const pts=ms.flatMap(x=>(x.items||[]).filter(i=>i.ex===ex.id).map(i=>({t:gts?gts(x.date):parseD(x.date).getTime(),v:exValue(ex,i,mt),label:`${fmtShort(x.date)} · ${i.sets||1}×${i.sec?i.sec+' s':(i.reps||'')}${i.w!=null?' · '+(ex.u?ex.u+' ':'')+nf(i.w):''}`})));
   const unit=ex.t==='t'?'s':ex.t==='w'?(ex.u||'kg'):'Wdh.';
   const rows=used.map(e=>{const l=ms.flatMap(x=>(x.items||[]).filter(i=>i.ex===e.id)),m2=e.t==='t'?'sec':e.t==='w'?'w':'reps',best=Math.max(...l.map(i=>exValue(e,i,m2)));
     return `<tr><td>${esc(e.n)}</td><td class="num">${l.length}</td><td class="num">${nf(best,0)}</td></tr>`}).join('');
-  return `<div class="card"><div class="lbl">Mi·Sta-Einheiten pro Woche</div>${barChart(cats,{legend:[]})}</div>
+  return `<div class="card"><div class="lbl">Mo·Sta-Einheiten pro Woche</div>${barChart(cats,{legend:[]})}</div>
   <div class="card" style="margin-top:12px"><div class="field"><label>Übung</label><select data-a="anamx">${used.map(e=>`<option value="${e.id}" ${e.id===ex.id?'selected':''}>${esc(e.n)}</option>`).join('')}</select></div>
     <div class="lbl" style="margin-top:12px">Verlauf (${unit})</div>${lineChart(pts,{fmt:v=>nf(v,0)})}<div class="small muted" style="margin-top:6px">${trendText(pts,unit,28,1)}</div></div>
   <div class="card" style="margin-top:12px"><div class="lbl">Übersicht</div><table class="t"><tr><th>Übung</th><th>Mal</th><th>Best (${'s / Wdh. / Stufe'})</th></tr>${rows}</table></div>`;
@@ -1505,7 +1505,7 @@ function anaMuster(){
   const tw=weekStart(today()),fw=weekStart(f0),done=[];for(let w=addDays(tw,-7);w>=fw&&done.length<8;w=addDays(w,-7))done.push(w);done.reverse();
   const days=[...new Set(IDX().asc.map(s=>s.date))],dw=Array(7).fill(0);days.forEach(d=>dw[parseD(d).getDay()]++);
   const ordD=[1,2,3,4,5,6,0],mx=Math.max(...dw),topD=dw.indexOf(mx),nie=ordD.filter(i=>!dw[i]);
-  const G=[['⚡ HIIT','hiit','hiit'],['🏃 Zone 2/3','z2min','z2'],['🏋️ Kraft','kraft','kraft'],['🧘 Mi·Sta','mobi','mobi']].map(([n,k,g])=>({n,hit:done.filter(w=>weekStats(w)[k]>=goalsFor(w)[g]).length}));
+  const G=[['⚡ HIIT','hiit','hiit'],['🏃 Zone 2/3','z2min','z2'],['🏋️ Kraft','kraft','kraft'],['🧘 Mo·Sta','mobi','mobi']].map(([n,k,g])=>({n,hit:done.filter(w=>weekStats(w)[k]>=goalsFor(w)[g]).length}));
   const weak=[...G].sort((a,b)=>a.hit-b.hit)[0];
   // 4 volle Wochen gegen die 4 davor (nur, wenn beide Blöcke ganz in der Aufzeichnung liegen)
   const can=done.length>=8,A=revStats(addDays(tw,-28),tw),B=revStats(addDays(tw,-56),addDays(tw,-28));
@@ -1528,7 +1528,7 @@ function anaMuster(){
   return `<div class="card"><div class="lbl">Was auffällt</div><div class="rv"><ul>${ins.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>
   ${C('Trainingstage nach Wochentag',ordD.map(i=>bar(DOWL[i],dw[i],mx,dw[i])).join(''))}
   ${done.length?C(`Zieltreue · letzte ${done.length} volle Woche${done.length>1?'n':''}`,G.map(x=>bar(x.n,x.hit,done.length,`${x.hit} / ${done.length}`)).join('')):''}
-  ${can?C('Letzte 4 Wochen gegen die 4 davor',`<table class="t"><tr><th></th><th class="r">davor</th><th class="r">zuletzt</th><th class="r">±</th></tr>${row('Trainingstage',A.days,B.days,v=>nf(v,0))}${row('Kraft-Volumen',A.vol,B.vol,v=>nf(v/1000,1)+' t')}${row('Zone 2/3',A.z2min,B.z2min,v=>nf(v,0)+' min')}${row('HIIT',A.hiit,B.hiit,v=>nf(v,0))}${row('Mi·Sta-Tage',A.mobi,B.mobi,v=>nf(v,0))}${row('Rekorde',A.prs.length,B.prs.length,v=>nf(v,0))}</table>`):C('Letzte 4 Wochen gegen die 4 davor',`<div class="small muted" style="margin-top:6px">Der Vergleich braucht 8 volle Wochen, bisher sind es ${done.length}.</div>`)}
+  ${can?C('Letzte 4 Wochen gegen die 4 davor',`<table class="t"><tr><th></th><th class="r">davor</th><th class="r">zuletzt</th><th class="r">±</th></tr>${row('Trainingstage',A.days,B.days,v=>nf(v,0))}${row('Kraft-Volumen',A.vol,B.vol,v=>nf(v/1000,1)+' t')}${row('Zone 2/3',A.z2min,B.z2min,v=>nf(v,0)+' min')}${row('HIIT',A.hiit,B.hiit,v=>nf(v,0))}${row('Mo·Sta-Tage',A.mobi,B.mobi,v=>nf(v,0))}${row('Rekorde',A.prs.length,B.prs.length,v=>nf(v,0))}</table>`):C('Letzte 4 Wochen gegen die 4 davor',`<div class="small muted" style="margin-top:6px">Der Vergleich braucht 8 volle Wochen, bisher sind es ${done.length}.</div>`)}
   ${C('Sätze je Muskelgruppe · letzte 4 Wochen',MUSC.map(g=>bar(g,ms[g]||0,mm,nf(ms[g]||0,0))).join(''))}`;
 }
 
@@ -1645,7 +1645,7 @@ function pageAna(){
   const fn=({rev:anaRev,over:anaOver,hiit:anaHiit,z2:anaZ2,kraft:anaKraft,mobi:anaMobi,gar:anaGar,prog:anaProg,muster:anaMuster}[a.tab]||anaOver);
   const body=safe(()=>fn(a.range),'Auswertung');
   return `${head('Auswertung')}
-  <div class="stack-v" style="gap:10px;margin-bottom:12px">${chips('anatab',[['rev','📝 Rückblick'],['prog','📈 Fortschritt'],['muster','🔍 Muster'],['over','Übersicht'],['hiit','⚡ HIIT'],['z2','🏃 Zone 2/3'],['kraft','🏋️ Kraft'],['mobi','🧘 Mi·Sta'],['gar','❤️ Garmin']],a.tab,'sm')}${['rev','prog','muster'].includes(a.tab)?'':rangeChips('anarange',a.range)}</div>${body}`;
+  <div class="stack-v" style="gap:10px;margin-bottom:12px">${chips('anatab',[['rev','📝 Rückblick'],['prog','📈 Fortschritt'],['muster','🔍 Muster'],['over','Übersicht'],['hiit','⚡ HIIT'],['z2','🏃 Zone 2/3'],['kraft','🏋️ Kraft'],['mobi','🧘 Mo·Sta'],['gar','❤️ Garmin']],a.tab,'sm')}${['rev','prog','muster'].includes(a.tab)?'':rangeChips('anarange',a.range)}</div>${body}`;
 }
 
 /* ----- Einstellungen ----- */
@@ -1670,7 +1670,7 @@ function pageSet(){
   <div class="card"><h2>🎯 Wochenziele &amp; Körper</h2><div class="form2" style="margin-top:12px">
     <div class="field"><label>HIIT / Woche</label><input type="number" data-set="goals.hiit" value="${st.goals.hiit}"></div>
     <div class="field"><label>Zone 2/3 min / Woche</label><input type="number" data-set="goals.z2" value="${st.goals.z2}"></div>
-    <div class="field"><label>Mi·Sta / Woche</label><input type="number" data-set="goals.mobi" value="${st.goals.mobi}"></div>
+    <div class="field"><label>Mo·Sta / Woche</label><input type="number" data-set="goals.mobi" value="${st.goals.mobi}"></div>
     <div class="field"><label>Kraft / Woche</label><input type="number" data-set="goals.kraft" value="${st.goals.kraft}"></div>
     <div class="field"><label>Körpergewicht (kg)</label><input type="number" step="0.1" data-set="bw" value="${st.bw}"></div></div>
     <p class="tiny muted">Körpergewicht wird für Pull-ups mit Assistenz (Volumen, 1RM) gebraucht.</p></div>
@@ -1723,7 +1723,7 @@ function demoData(){
     const mon=addDays(start,w*7);
     if(Math.random()>.12)mk(mon,{kind:'hiit',n:w<6?4:4,m:3,speed:+(12+w*.1+r(-.1,.1)).toFixed(1),hf:Math.round(r(165,174))});
     [2,4].forEach(dd=>{const d=addDays(mon,dd);if(d>today()||Math.random()<.15)return;
-      const ids=dd===2?['beinpresse','beinstrecker','adduktoren','abduktoren','squat','plank']:['reversebf','rudern','facepull','trizeps','trizeps_m','pullup_sup'];
+      const ids=dd===2?['beinpresse','beinstrecker','adduktoren','abduktoren','squat','plank']:['reversebf','facepull','trizeps','trizeps_m','pullup_sup'];
       mk(d,{kind:'kraft',items:ids.map(id=>{const e=exById(id);
         if(e.t==='t')return {ex:id,n:e.n,sets:3,sec:Math.round(50+w*2+r(0,8))};
         let w0=e.id==='pullup_sup'?Math.max(5,20-w*1.25):Math.round((e.w+w*e.s*.5)/e.s)*e.s;w0=snapW(e,w0);
