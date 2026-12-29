@@ -171,6 +171,7 @@ a.card{color:var(--ink)}
 .navfoot{display:none;margin-top:auto;padding:10px;font-size:.75rem;color:#b9b29a}
 .brandnav{display:none}
 @media (min-width:900px){.brandnav{display:flex}}
+.gline{display:inline-block;margin-top:2px;font-variant-numeric:tabular-nums;opacity:.75}
 </style>
 </head>
 <body>
@@ -188,7 +189,7 @@ a.card{color:var(--ink)}
    Fit Lab – Cardio & Kraft (FitX)           Daten: localStorage + Supabase-Sync
    Einheiten (kind): hiit | z2 | kraft   (später erweiterbar: mobility, neuro …)
    ========================================================= */
-const APP_V='2.1';
+const APP_V='2.2';
 const KEY='fitlab.v1', DRAFT_KEY='fitlab.draft', SYNC_KEY='fitlab.sync', UI_KEY='fitlab.ui', BAK_KEY='fitlab.bak';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -581,7 +582,8 @@ function weeksList(from){
 /* =========================================================
    Seiten
    ========================================================= */
-function sessLine(s){
+function sessLine(s){const l=sessLine0(s);return s.g?{...l,d:l.d+gLine(s)}:l}
+function sessLine0(s){
   if(s.kind==='hiit')return {ic:'⚡',k:0,t:`HIIT ${s.n} × ${s.m} min`,d:`${nf(s.speed,1)} km/h${s.hf?` · HF-Peak ${s.hf}`:''}${s.note?` · ${esc(s.note)}`:''}`};
   if(s.kind==='z2'){const md=MODES[s.mode]||MODES.tm;return {ic:md.ic,k:0,t:`${zName(s.zone)} · ${md.n}`,d:`${nf(s.min,0)} min · ${nf(s.km,2)} km · ${z2Metric(s)}${s.hf?` · Ø HF ${s.hf}`:''}${s.note?` · ${esc(s.note)}`:''}`}}
   const names=(s.items||[]).map(i=>exName(i.ex,i.n)).join(', ');
@@ -914,7 +916,6 @@ function pageDash(){
       <a class="btn dark lg block" href="#/mobi" style="flex-direction:column;gap:2px;border-radius:20px"><span class="navic">${ICONS.tab}</span><span class="tiny">Mi·Sta</span></a>
     </div>
     ${safe(yearTeaser,'Jahresrückblick')}
-    ${safe(()=>gMissCard(2),'Garmin-Abgleich')}
     ${safe(reviewCard,'Wochenrückblick')}
     ${safe(questCard,'Wochen-Quests')}
     ${safe(missionCard,'Monatsmission')}
@@ -1135,7 +1136,7 @@ function saveHiit(){
   const g0=gamiSnap(),prev=byKind('hiit').filter(s=>s.n===n&&s.m===m),pb=prev.length&&prev.every(s=>v>s.speed);
   const s={id:uid(),kind:'hiit',date:day,created:Date.now(),mod:Date.now(),n,m,speed:v};
   if(hf>0)s.hf=hf;if(ui.hiit.note.trim())s.note=ui.hiit.note.trim();
-  undoSnap(s.id);S.sessions.push(s);persist();ui.hiit.hf='';ui.hiit.note='';ui.date=today();ui.dateManual=false;saveUi();
+  undoSnap(s.id);S.sessions.push(s);persist();gLink();ui.hiit.hf='';ui.hiit.note='';ui.date=today();ui.dateManual=false;saveUi();
   toast(`⚡ <b>HIIT ${s.n} × ${s.m}</b> bei ${nf(s.speed,1)} km/h gespeichert${pb?' · 🏆 neuer Bestwert für dieses Format':''}${gamiNote(g0)}${undoBtn()}`,8000);render();
 }
 function saveZ2(){
@@ -1143,7 +1144,7 @@ function saveZ2(){
   const g0=gamiSnap();
   const s={id:uid(),kind:'z2',date:day,created:Date.now(),mod:Date.now(),mode:ui.z2.mode,zone:+ui.z2.zone,min:mi,km};
   if(hf>0)s.hf=hf;if(ui.z2.note.trim())s.note=ui.z2.note.trim();
-  undoSnap(s.id);S.sessions.push(s);persist();ui.z2.min='';ui.z2.km='';ui.z2.hf='';ui.z2.note='';ui.date=today();ui.dateManual=false;saveUi();
+  undoSnap(s.id);S.sessions.push(s);persist();gLink();ui.z2.min='';ui.z2.km='';ui.z2.hf='';ui.z2.note='';ui.date=today();ui.dateManual=false;saveUi();
   toast(`🏃 <b>${zName(s.zone)} · ${MODES[s.mode].n}</b>: ${nf(mi,0)} min, ${nf(km,2)} km gespeichert${gamiNote(g0)}${undoBtn()}`,8000);render();
 }
 
@@ -1242,7 +1243,7 @@ function editSheet(s){
   else if(s.kind==='z2')body=`<div class="form2">${f('e-date','Datum',s.date,'date')}<div class="field"><label>Art</label><select id="e-mode">${MODE_KEYS.map(k=>`<option value="${k}" ${k===s.mode?'selected':''}>${MODES[k].n}</option>`).join('')}</select></div><div class="field"><label>Zone</label><select id="e-zone">${[...new Set([2,3,4,s.zone])].map(x=>`<option value="${x}" ${x===s.zone?'selected':''}>${zName(x)}</option>`).join('')}</select></div>${f('e-min','Dauer (min)',s.min,'number')}${f('e-km','Distanz (km)',s.km,'number')}${f('e-hf','Ø HF',s.hf,'number')}</div>${f('e-note','Notiz',s.note)}`;
   else body=`${f('e-date','Datum',s.date,'date')}<div id="e-items" class="stack-v" style="margin-top:12px">${(s.items||[]).map(editItem).join('')}</div>
     <div class="row" style="margin-top:10px"><select id="e-add" style="flex:1"><option value="">Übung hinzufügen …</option>${allEx().filter(e=>!e.x&&(s.kind==='mobi'?e.k==='mobi':!e.k||e.g==='Core')).map(e=>`<option value="${e.id}">${esc(e.n)}</option>`).join('')}</select><button class="btn sm" data-a="addItem">+</button></div>`;
-  openModal(`<h2>Einheit bearbeiten</h2><div style="margin-top:14px">${body}</div><div class="row sp" style="margin-top:16px"><button class="btn" data-a="closeModal">Abbrechen</button><button class="btn primary" data-a="saveEdit" data-id="${s.id}">Speichern</button></div>`);
+  openModal(`<h2>Einheit bearbeiten</h2><div style="margin-top:14px">${body}</div>${gBox(s)}<div class="row sp" style="margin-top:16px"><button class="btn" data-a="closeModal">Abbrechen</button><button class="btn primary" data-a="saveEdit" data-id="${s.id}">Speichern</button></div>`);
 }
 function editItem(it){
   const ex=exById(it.ex)||{t:'w',n:it.n};
@@ -1363,23 +1364,26 @@ async function gRead(table,since){
   }catch(e){throw e.name==='AbortError'?new Error('Zeitüberschreitung – Netzwerk prüfen'):e}finally{clearTimeout(to)}
 }
 async function gSync(force){
-  if(!gcode||gBusy)return;if(!force&&G&&Date.now()-G.t<4*36e5)return;
+  if(!gcode||gBusy)return;if(!force&&G&&G.v===2&&Date.now()-G.t<36e5)return;
   gBusy=true;gState={s:'busy',msg:''};
   try{
     const since=addDays(today(),-400);
     const [daily,sleep,hrv,acts]=await Promise.all(['daily','sleep','hrv','activities'].map(t=>gRead(t,since)));
     if(!daily.length&&!sleep.length&&!hrv.length&&!acts.length)throw new Error('Keine Daten erhalten – Lesecode korrekt?');
-    const by=(a,b)=>a.d<b.d?-1:1,TY=['treadmill_running','running','cycling','indoor_cycling'];
-    G={t:Date.now(),
+    const by=(a,b)=>a.d<b.d?-1:1,TY=['treadmill_running','running','cycling','indoor_cycling','indoor_rowing','rowing'],OTH=['strength_training','yoga','pilates'];
+    const act=x=>({id:x.id,d:x.start_local.slice(0,10),st:x.start_local,ty:x.type,min:(x.duration_s||0)/60,km:(x.distance_m||0)/1000,hr:x.avg_hr,mx:x.max_hr,el:x.elevation_gain_m,cal:x.calories,cad:x.cadence_spm,
+      z:[1,2,3,4,5].map(i=>x['hr_zone_s_'+i]||0)});
+    G={v:2,t:Date.now(),
       daily:daily.map(x=>({d:x.date,rhr:x.resting_hr})).sort(by),
       sleep:sleep.map(x=>({d:x.date,sc:x.score,h:x.duration_s?x.duration_s/3600:null})).sort(by),
       hrv:hrv.map(x=>({d:x.date,v:x.last_night_avg})).sort(by),
-      acts:acts.filter(x=>TY.includes(x.type)&&x.start_local).map(x=>({d:x.start_local.slice(0,10),ty:x.type,min:(x.duration_s||0)/60,km:(x.distance_m||0)/1000,hr:x.avg_hr,mx:x.max_hr,
-        z:[1,2,3,4,5].map(i=>x['hr_zone_s_'+i]||0)})).sort(by)};
+      acts:acts.filter(x=>TY.includes(x.type)&&x.start_local).map(act).sort(by),
+      oth:acts.filter(x=>OTH.includes(x.type)&&x.start_local).map(act).sort(by)};
     try{localStorage.setItem(GCACHE,JSON.stringify(G))}catch(e){}
     gState={s:'ok',msg:''};
   }catch(e){gState={s:'err',msg:e.message}}
   gBusy=false;rev++;
+  if(gState.s==='ok'&&(!syncOn()||syncState.s!=='busy'))gLink();   // läuft der Sync noch, gleicht er danach ab
   renderSoft();
 }
 function gStatusText(){
@@ -1389,7 +1393,7 @@ function gStatusText(){
   return G?`✅ Garmin-Daten vom ${new Date(G.t).toLocaleString('de-DE',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})} (${G.acts.length} Läufe/Rides, ${G.hrv.length} HRV-Nächte, ${G.sleep.length} Schlaf-Nächte)`:'Noch keine Daten geladen.';
 }
 function garminCard(){
-  return `<div class="card"><h2>⌚ Garmin</h2><p class="small muted" style="margin:6px 0 10px">Nur lesen: Ruhepuls, HRV, Schlaf und Läufe aus deinem Garmin-Konto (über deine zentrale Datenbank). Der Lesecode bleibt nur auf diesem Gerät gespeichert.</p>
+  return `<div class="card"><h2>⌚ Garmin</h2><p class="small muted" style="margin:6px 0 10px">Nur lesen: Ruhepuls, HRV, Schlaf und Läufe aus deinem Garmin-Konto (über deine zentrale Datenbank). Läufe und Radfahrten werden automatisch eingetragen, Puls und Tempo an passende Einheiten gehängt – Garmin liefert die Daten in der Regel abends. Der Lesecode bleibt nur auf diesem Gerät gespeichert.</p>
     <div class="field"><label>Garmin-Lesecode</label><div class="row"><input type="password" id="g-code" placeholder="${gcode?'gespeichert – zum Ändern neu einfügen':'Lesecode einfügen'}" autocomplete="off" autocapitalize="off" style="flex:1"><button class="btn primary" data-a="gSave">Speichern</button></div></div>
     <div class="small" id="gMsg" style="margin-top:10px">${gStatusText()}</div>
     <div class="row wrap" style="margin-top:10px">${gcode?'<button class="btn" data-a="gNow">Jetzt laden</button><button class="btn danger" data-a="gOff">Trennen</button>':''}</div>
@@ -1438,11 +1442,11 @@ function anaGar(r){
   // Fit-Lab-HIIT mit Garmin verknüpft
   const rh={};G.daily.forEach(x=>rh[x.d]=x.rhr);
   const hiit=S.sessions.filter(x=>x.kind==='hiit'&&x.date>=from).sort((a,b)=>b.date.localeCompare(a.date));
-  const hiitRows=hiit.map(x=>{const run=G.acts.find(a=>a.ty==='treadmill_running'&&a.d===x.date);
+  const hiitRows=hiit.map(x=>{const run=x.g||G.acts.find(a=>a.ty==='treadmill_running'&&a.d===x.date);
     return `<tr><td>${fmtShort(x.date)}</td><td>${x.n}×${x.m} · ${nf(x.speed,1)}</td><td class="num">${run&&run.mx?run.mx:(x.hf||'–')}</td><td class="num">${hv[x.date]??'–'}</td><td class="num">${rh[addDays(x.date,1)]??'–'}</td></tr>`}).join('');
   const strap=G.acts.find(x=>x.d>=STRAP_FROM&&x.ty==='treadmill_running');
   const C=(t,c,note='')=>`<div class="card" style="margin-top:12px"><div class="lbl">${t}</div>${c}${note?`<div class="small muted" style="margin-top:6px">${note}</div>`:''}</div>`;
-  return `<div class="card"><div class="small muted">${gStatusText()}</div><div class="tiny muted" style="margin-top:6px">Ab ${fmtShort(STRAP_FROM)}2026 misst der Brustgurt HR-200 – ältere Werte stammen vom Handgelenk (Punkte mit „Gurt“ im Tooltip).</div></div>${gMissing(400).length?`<div style="margin-top:12px">${gMissCard(20)}</div>`:''}
+  return `<div class="card"><div class="small muted">${gStatusText()}</div><div class="tiny muted" style="margin-top:6px">Ab ${fmtShort(STRAP_FROM)}2026 misst der Brustgurt HR-200 – ältere Werte stammen vom Handgelenk (Punkte mit „Gurt“ im Tooltip).</div></div>
   ${C('Laufband · Ø Herzfrequenz je Lauf',lineChart(hrP,{fmt:v=>nf(v,0)}),trendText(hrP,'bpm',28,1))}
   ${C('Laufband · Max-Herzfrequenz',lineChart(mxP,{fmt:v=>nf(v,0),color:'#b27000'}),trendText(mxP,'bpm',28,1))}
   ${C('Laufband · Effizienz (km/h pro 100 bpm Ø HF, höher = fitter)',lineChart(effP,{fmt:v=>nf(v,1)}),trendText(effP,'',28,2)+' · Warm-up/Cool-down sind enthalten.')}
@@ -1540,35 +1544,86 @@ function hiitFormats(){
   return `<div class="card" style="margin-top:12px"><div class="lbl">Bestwert je Format (alle Einheiten)</div><table class="t"><tr><th>Format</th><th class="r">Mal</th><th class="r">Start</th><th class="r">Zuletzt</th><th class="r">Best</th></tr>${l.map(([k,o])=>`<tr><td>${k}</td><td class="r num">${o.n}</td><td class="r num">${nf(o.f.speed,1)}</td><td class="r num">${nf(o.l.speed,1)}</td><td class="r num"><b>${nf(o.b.speed,1)}</b> <span class="tiny muted">${fmtShort(o.b.date)}</span></td></tr>`).join('')}</table></div>`;
 }
 
-/* ----- Garmin-Läufe, die in Fit Lab fehlen (nichts wird automatisch übernommen) ----- */
-const gKey=a=>`${a.d}|${a.ty}|${Math.round(a.min)}`;
-const GMODE={treadmill_running:'tm',running:'run',cycling:'bike',indoor_cycling:'bike'};
-function gMissing(days=60){
-  if(!G||!Array.isArray(G.acts)||!firstDate())return [];
-  const from=[addDays(today(),-days),firstDate()].sort().pop(),have=new Set(S.sessions.filter(s=>s.kind==='hiit'||s.kind==='z2').map(s=>s.date)),skip=new Set(S.settings.gSkip||[]);
-  return G.acts.filter(a=>a.d>=from&&a.d<=today()&&a.min>=5&&a.km>0&&!have.has(a.d)&&!skip.has(gKey(a))).reverse();
+/* ----- Garmin-Abgleich: Läufe/Fahrten automatisch eintragen, Messwerte an Einheiten hängen ----- */
+const GMODE={treadmill_running:'tm',running:'run',cycling:'bike',indoor_cycling:'bike',indoor_rowing:'row',rowing:'row'};
+const gKey=a=>`id:${a.id}`;
+const gOldKey=a=>`${a.d}|${a.ty}|${Math.round(a.min)}`;   // „Ignorieren“ aus Version 2.x
+const gShare=(z,from)=>{const t=(z||[]).reduce((x,y)=>x+y,0);return t?z.slice(from).reduce((x,y)=>x+y,0)/t:null};
+const gZone=a=>gShare(a.z,3)>=.5?4:gShare(a.z,2)>=.5?3:2;
+function gData(a){
+  const o={id:a.id,d:a.d,t:a.st.slice(11,16),ty:a.ty,min:+a.min.toFixed(1)};
+  if(a.km>0)o.km=+a.km.toFixed(2);if(a.hr>0)o.hr=Math.round(a.hr);if(a.mx>0)o.mx=Math.round(a.mx);
+  if(gShare(a.z,0)!=null)o.z=a.z;if(a.el>0)o.el=Math.round(a.el);if(a.cal>0)o.kcal=Math.round(a.cal);if(a.cad>0)o.cad=Math.round(a.cad);
+  return o;
 }
-const gHigh=a=>{const t=(a.z||[]).reduce((x,y)=>x+y,0);return t?(a.z[3]+a.z[4])/t:null};
-function gMissCard(max=3){
-  const l=gMissing();if(!l.length)return '';
-  return `<div class="card"><div class="lbl">⌚ In Garmin, aber nicht in Fit Lab</div>${l.slice(0,max).map(a=>{const h=gHigh(a),k=esc(gKey(a));return `<div class="hitem"><div class="hbody"><b>${MODES[GMODE[a.ty]].ic} ${nf(a.km,2)} km · ${nf(a.min,0)} min</b><div class="small muted">${fmtDate(a.d)}${a.hr?` · Ø HF ${Math.round(a.hr)}`:''}${h!=null?` · ${Math.round(h*100)} % in Zone 4–5`:''}</div><div class="row wrap" style="margin-top:8px"><button class="btn sm primary" data-a="gTake" data-k="${k}">Übernehmen</button><button class="btn sm" data-a="gSkip" data-k="${k}">Ignorieren</button></div></div></div>`}).join('')}${l.length>max?`<div class="tiny muted" style="margin-top:8px">und ${l.length-max} weitere unter Auswertung → Garmin.</div>`:''}</div>`;
+/* unveränderter automatischer Eintrag (jede Bearbeitung setzt mod neu) */
+const gAuto=s=>s.id.startsWith('g_')&&s.mod===s.created;
+/* Minuten zwischen dem Eintragen und der Aufzeichnung (0 = währenddessen); nachgetragen: unbekannt */
+function gGap(s,a){
+  if(!s.created||iso(new Date(s.created))!==a.d)return 720;
+  const b=new Date(a.st).getTime(),e=b+a.min*6e4;return Math.max(0,b-s.created,s.created-e)/6e4;
 }
-function gTake(el){
-  const a=gMissing(400).find(x=>gKey(x)===el.dataset.k);if(!a)return;const h=gHigh(a),z=h==null?2:h>=.5?4:(a.z[2]/(a.z.reduce((x,y)=>x+y,0)||1)>=.5?3:2);
-  openModal(`<h2>Aus Garmin übernehmen</h2><p class="small">${fmtDate(a.d)} · ${MODES[GMODE[a.ty]].n} · ${nf(a.km,2)} km in ${nf(a.min,1)} min${a.hr?` · Ø HF ${Math.round(a.hr)}`:''}</p>
-  ${h!=null?`<div class="note">${Math.round(h*100)} % der Zeit lagen in Zone 4–5.${z===4?' Das spricht für einen Tempolauf, der nicht auf das Zone-2/3-Ziel zählt.':''}</div>`:''}
-  <div class="lbl" style="margin:14px 0 8px">Als was eintragen?</div><div class="row wrap">${[2,3,4].map(n=>`<button class="btn ${n===z?'primary':''}" data-a="gSaveRun" data-k="${esc(gKey(a))}" data-z="${n}">${zName(n)}</button>`).join('')}<button class="btn" data-a="gHiit" data-k="${esc(gKey(a))}">HIIT …</button></div>
-  <div style="margin-top:16px"><button class="btn sm" data-a="closeModal">Abbrechen</button></div>`);
+/* 0 = passende Art, 1 = verwandte Art (Laufband/draußen vertauscht), null = passt nicht */
+function gFit(s,a){
+  if(s.kind==='hiit')return a.ty==='treadmill_running'?0:a.ty==='running'?1:null;
+  if(s.kind==='kraft')return a.ty==='strength_training'?0:null;
+  if(s.kind==='mobi')return a.ty==='yoga'||a.ty==='pilates'?0:null;
+  const r=Math.min(s.min,a.min)/Math.max(s.min,a.min);
+  if(s.mode==='bike'||s.mode==='row')return GMODE[a.ty]===s.mode?0:null;
+  if(GMODE[a.ty]===s.mode)return r>=.5||gGap(s,a)<=30?0:null;
+  return (GMODE[a.ty]==='tm'||GMODE[a.ty]==='run')&&r>=.75?1:null;
 }
-function gSaveRun(el){
-  const a=gMissing(400).find(x=>gKey(x)===el.dataset.k);if(!a){closeModal();return}
-  const s={id:uid(),kind:'z2',date:a.d,created:Date.now(),mod:Date.now(),mode:GMODE[a.ty],zone:+el.dataset.z,min:+a.min.toFixed(1),km:+a.km.toFixed(2),src:'garmin'};if(a.hr>0)s.hf=Math.round(a.hr);
-  const g0=gamiSnap();undoSnap(s.id);S.sessions.push(s);persist();closeModal();render();toast(`⌚ <b>${zName(s.zone)}</b> vom ${fmtShort(s.date)} übernommen${gamiNote(g0)}${undoBtn()}`,8000);
+/* Idempotent: läuft nach jedem Speichern, Sync und Garmin-Abruf. Von Hand erfasste Werte werden nie überschrieben. */
+function gLink(){
+  if(!G||G.v!==2)return null;
+  const real=S.sessions.filter(s=>!s.demo);if(!real.length)return null;
+  const from=real.reduce((m,s)=>s.date<m?s.date:m,'9999'),all=[...G.acts,...(G.oth||[])].filter(a=>a.id!=null&&a.st);
+  let changed=0,linked=0;const added=[];
+  // nur um 1 erhöhen: jede echte Bearbeitung auf einem anderen Gerät bleibt neuer
+  const touch=s=>{s.mod=(s.mod||0)+1;changed++};
+  for(const s of real)if(s.g&&s.g.d!==s.date&&!gAuto(s)){delete s.g;touch(s)}   // Datum geändert
+  const used=new Set(real.filter(s=>s.g&&!gAuto(s)).map(s=>String(s.g.id)));
+  const pairs=[];
+  for(const s of real){if(s.g||gAuto(s))continue;
+    for(const a of all){if(a.d!==s.date||used.has(String(a.id)))continue;const f=gFit(s,a);
+      if(f!=null)pairs.push({s,a,k:[s.kind==='hiit'?0:1,f,gGap(s,a),Math.abs((s.min||a.min)-a.min)]})}}
+  pairs.sort((x,y)=>x.k[0]-y.k[0]||x.k[1]-y.k[1]||x.k[2]-y.k[2]||x.k[3]-y.k[3]||(x.s.id<y.s.id?-1:1));
+  for(const {s,a} of pairs){if(s.g||used.has(String(a.id)))continue;
+    s.g=gData(a);used.add(String(a.id));
+    const hf=s.kind==='hiit'?a.mx:s.kind==='z2'?a.hr:null;if(!(s.hf>0)&&hf>0)s.hf=Math.round(hf);
+    touch(s);linked++}
+  // nachträglich von Hand erfasst → der automatische Eintrag zum selben Lauf weicht
+  for(const s of real.filter(x=>gAuto(x)&&x.g&&used.has(String(x.g.id)))){tomb(s);S.sessions=S.sessions.filter(x=>x!==s);changed++}
+  const skip=new Set(S.settings.gSkip||[]),have=new Set(S.sessions.map(s=>s.id));
+  for(const a of G.acts){
+    const id='g_'+a.id;
+    if(a.id==null||!a.st||!GMODE[a.ty]||a.d<from||a.d>today()||a.min<5||!(a.km>=.5)||used.has(String(a.id))||have.has(id)||skip.has(gKey(a))||skip.has(gOldKey(a)))continue;
+    const t=Math.max(new Date(a.st).getTime(),(S.deleted[id]||0)+1);delete S.deleted[id];
+    const s={id,kind:'z2',date:a.d,created:t,mod:t,mode:GMODE[a.ty],zone:gZone(a),min:+a.min.toFixed(1),km:+a.km.toFixed(2),src:'garmin',g:gData(a)};
+    if(a.hr>0)s.hf=Math.round(a.hr);
+    S.sessions.push(s);added.push(s);changed++;
+  }
+  if(!changed)return null;
+  persist();renderSoft();
+  if(added.length){const s=added[added.length-1];
+    toast(added.length===1?`⌚ Aus Garmin eingetragen: <b>${nf(s.min,0)} min · ${nf(s.km,2)} km</b> am ${fmtShort(s.date)} (${zName(s.zone)})`:`⌚ <b>${added.length} Läufe</b> aus Garmin eingetragen – siehe Verlauf.`,8000)}
+  return {added:added.length,linked};
 }
-function gHiit(el){
-  const a=gMissing(400).find(x=>gKey(x)===el.dataset.k);if(!a)return;ui.date=a.d;ui.dateManual=a.d!==today();if(a.mx)ui.hiit.hf=String(Math.round(a.mx));saveUi();closeModal();location.hash='#/cardio';toast(`Datum ${fmtShort(a.d)} und HF-Peak sind eingetragen. Bitte Format und Tempo ergänzen.`,6000);
+const gPace=g=>g.km>0?(/cycling|row/.test(g.ty)?`${nf(g.km/(g.min/60),1)} km/h`:`${paceStr(g.min/g.km)} min/km`):'';
+/* Garmin-Zeile im Verlauf; bei aus Garmin übernommenen Einheiten ohne die schon gezeigten Werte */
+function gLine(s){
+  const g=s.g;if(!g)return '';
+  const p=[`${g.t} Uhr`],hi=gShare(g.z,3);
+  if(s.src!=='garmin'){p.push(`${nf(g.min,0)} min`);if(g.km)p.push(`${nf(g.km,2)} km`,gPace(g));if(g.hr)p.push(`Ø HF ${g.hr}`)}
+  if(g.mx)p.push(`max ${g.mx}`);if(hi!=null)p.push(`${Math.round(hi*100)} % Zone 4–5`);if(g.el)p.push(`${g.el} Hm`);
+  return `<br><span class="gline">⌚ ${p.join(' · ')}</span>`;
 }
-function gSkipRun(el){S.settings.gSkip=[...new Set([...(S.settings.gSkip||[]),el.dataset.k])];touchSettings();persist();render()}
+function gBox(s){
+  const g=s.g;if(!g)return '';
+  const rows=[['Start',`${g.t} Uhr`],['Dauer',`${nf(g.min,1)} min`],['Distanz',g.km&&`${nf(g.km,2)} km`],['Tempo',gPace(g)],['Puls Ø / max',(g.hr||g.mx)&&`${g.hr||'–'} / ${g.mx||'–'}`],['Schrittfrequenz',g.cad&&`${g.cad} /min`],['Höhenmeter',g.el&&`${g.el} m`],['Kalorien',g.kcal&&`${g.kcal} kcal`],
+    ['Pulszonen 1–5 (min)',g.z&&g.z.map(x=>nf(x/60,0)).join(' · ')]].filter(r=>r[1]);
+  return `<div class="lbl" style="margin:14px 0 6px">⌚ Von Garmin</div><table class="t">${rows.map(([k,v])=>`<tr><td>${k}</td><td class="r num">${esc(v)}</td></tr>`).join('')}</table>`;
+}
 
 /* ----- Datencheck (Mehr) ----- */
 function dataCheck(){
@@ -1649,11 +1704,12 @@ function importState(o){
 }
 function csv(){
   const de=v=>typeof v==='number'?String(+v.toFixed(2)).replace('.',','):v;   // Dezimalkomma für Excel/Numbers auf Deutsch
-  const rows=[['Datum','Typ','Name','Saetze','Wdh','Gewicht_kg','Sekunden','Intervalle','Minuten','Speed_kmh','Distanz_km','Zone','HF','Notiz']];
+  const rows=[['Datum','Typ','Name','Saetze','Wdh','Gewicht_kg','Sekunden','Intervalle','Minuten','Speed_kmh','Distanz_km','Zone','HF','Notiz','Garmin_min','Garmin_km','Garmin_HF_avg','Garmin_HF_max']];
   sortedAsc().forEach(s=>{
-    if(s.kind==='hiit')rows.push([s.date,'HIIT',`${s.n}x${s.m}`,'','','','',s.n,s.m,s.speed,'','',s.hf||'',s.note||'']);
-    else if(s.kind==='z2')rows.push([s.date,'Zone2/3',MODES[s.mode]?.n||s.mode,'','','','','',s.min,isFinite(speedOf(s))?speedOf(s):'',s.km,s.zone,s.hf||'',s.note||'']);
-    else (s.items||[]).forEach(i=>rows.push([s.date,s.kind==='mobi'?'Mobility/Stability':'Kraft',exName(i.ex,i.n),i.sets??'',i.reps??'',i.w??'',i.sec??'','','','','','','','']));
+    const gc=s.g?[s.g.min,s.g.km??'',s.g.hr??'',s.g.mx??'']:['','','',''];
+    if(s.kind==='hiit')rows.push([s.date,'HIIT',`${s.n}x${s.m}`,'','','','',s.n,s.m,s.speed,'','',s.hf||'',s.note||'',...gc]);
+    else if(s.kind==='z2')rows.push([s.date,'Zone2/3',MODES[s.mode]?.n||s.mode,'','','','','',s.min,isFinite(speedOf(s))?speedOf(s):'',s.km,s.zone,s.hf||'',s.note||'',...gc]);
+    else (s.items||[]).forEach(i=>rows.push([s.date,s.kind==='mobi'?'Mobility/Stability':'Kraft',exName(i.ex,i.n),i.sets??'',i.reps??'',i.w??'',i.sec??'','','','','','','','',...gc]));
   });
   return '\ufeff'+rows.map(r=>r.map(de).map(c=>/[";\n]/.test(String(c))?`"${String(c).replace(/"/g,'""')}"`:c).join(';')).join('\n');
 }
@@ -1767,6 +1823,7 @@ async function doSync(force=false){
       syncState.remote=merged.sessions.length;
     }
     syncFail=0;setSyncState('ok');
+    if(!force)gLink();
   }catch(e){
     syncFail++;setSyncState(navigator.onLine===false?'wait':'err',e.message);
     clearTimeout(syncTimer);syncTimer=setTimeout(()=>doSync(),Math.min(6e5,3e4*2**Math.min(5,syncFail-1)));   // 30 s … 10 min
@@ -1829,6 +1886,7 @@ const A={
   hfilter(el){ui.hfilter=el.dataset.v;render()},
   edit(el){const s=S.sessions.find(x=>x.id===el.dataset.id);if(s)editSheet(s)},
   del(el){const x=S.sessions.find(s=>s.id===el.dataset.id);if(!x||!confirm(`${sessLine(x).t} vom ${fmtDate(x.date)} wirklich löschen?`))return;
+    if(x.g&&(x.kind==='hiit'||x.kind==='z2'))S.settings.gSkip=[...new Set([...(S.settings.gSkip||[]),gKey(x.g)])];   // nicht gleich wieder eintragen
     undoSnap(x.id);tomb(x);S.sessions=S.sessions.filter(s=>s!==x);persist();render();toast(`Einheit gelöscht.${undoBtn()}`,9000)},
   undo,
   closeModal(){closeModal()},
@@ -1839,7 +1897,6 @@ const A={
   anatab(el){ui.ana.tab=el.dataset.v;saveUi();render()},
   anarange(el){ui.ana.range=el.dataset.v;saveUi();render()},
   openrev(el){ui.ana.tab='rev';ui.ana.rk=el?.dataset.k||'w';ui.ana.ro=+(el?.dataset.o??1);saveUi();if(route()==='ana')render()},
-  gTake,gSaveRun,gHiit,gSkip:gSkipRun,
   revk(el){ui.ana.rk=el.dataset.v;ui.ana.ro=1;saveUi();render()},
   revoff(el){ui.ana.ro=Math.max(0,(ui.ana.ro??1)+(+el.dataset.d));saveUi();render()},
   anamode(el){ui.ana.mode=el.dataset.v;saveUi();render()},
@@ -1913,7 +1970,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 
 function setNavH(){const n=$('#nav');if(n&&innerWidth<900)document.documentElement.style.setProperty('--navh',n.offsetHeight+'px');else document.documentElement.style.removeProperty('--navh')}
 addEventListener('resize',setNavH);
-mergeKraftDays();applyCfgFromHash();if(!S.settings.cableStack&&S.sessions.length){backup('vor Seilzug-Stufen',true);cableMigrate()}dbMigrate();persist();backup('täglich');render();setNavH();doSync();gSync();
+mergeKraftDays();applyCfgFromHash();if(!S.settings.cableStack&&S.sessions.length){backup('vor Seilzug-Stufen',true);cableMigrate()}dbMigrate();persist();backup('täglich');render();setNavH();if(!syncOn())gLink();doSync();gSync();
 if(bootNote)setTimeout(()=>toast(esc(bootNote),12000),500);
 setTimeout(()=>{try{reviewToast()}catch(e){console.error(e)}},0);
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});   // Browser bitten, die Daten nicht automatisch zu löschen
