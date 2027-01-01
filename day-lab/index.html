@@ -268,9 +268,9 @@ const dayDiff=(a,b)=>Math.round((fromKey(a)-fromKey(b))/864e5);
 
 /* ---------- Zustand ---------- */
 const DEFAULT_HABITS=[{id:'h1',n:'Mobility',e:'🧘'},{id:'h2',n:'2 l Wasser',e:'💧'},{id:'h3',n:'Spaziergang',e:'🚶'},{id:'h4',n:'Lesen',e:'📖'}];
-let S=jget(LS,null)||{fj:{},todos:[],habits:DEFAULT_HABITS.map(h=>({...h,u:1})),hlog:{},set:{name:'Robert',city:'Düsseldorf',lat:51.2277,lon:6.7735,u:0}};
+let S=jget(LS,null)||{fj:{},todos:[],habits:DEFAULT_HABITS.map(h=>({...h,u:1})),hlog:{},set:{name:'Robert',city:'Essen',lat:51.4556,lon:7.0116,u:0}};
 S.fj=S.fj||{};S.cd=S.cd||[];S.supp=(S.supp&&typeof S.supp==='object'&&!Array.isArray(S.supp))?S.supp:{};if(S.focus&&S.focus.text&&S.focus.date&&!S.fj[S.focus.date])S.fj[S.focus.date]={t:S.focus.text,n:'',u:S.focus.u||1};delete S.focus;
-S.habits=S.habits||[];S.hlog=S.hlog||{};S.todos=S.todos||[];S.set=S.set||{name:'Robert',city:'Düsseldorf',lat:51.2277,lon:6.7735,u:0};
+S.habits=S.habits||[];S.hlog=S.hlog||{};S.todos=S.todos||[];S.set=S.set||{name:'Robert',city:'Essen',lat:51.4556,lon:7.0116,u:0};
 let CFG=jget(LSCFG,{url:DEF.url,key:DEF.key,code:'',g:''});
 let CAL=jget(LSCAL,{events:[],fetched_at:null});
 if(!Array.isArray(CAL.events))CAL={events:[],fetched_at:null};
